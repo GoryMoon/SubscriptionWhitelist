@@ -1,0 +1,62 @@
+services:
+    postgres:
+        image: postgres:17-alpine
+        restart: unless-stopped
+        environment:
+            POSTGRES_DB: sublist
+            POSTGRES_USER: sublist
+            POSTGRES_PASSWORD: secret
+        ports:
+            - '5432:5432'
+        volumes:
+            - sublist_dev_pgdata:/var/lib/postgresql/data
+            - ./postgres-init:/docker-entrypoint-initdb.d:ro
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U sublist -d sublist']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    redis:
+        image: redis:7-alpine
+        restart: unless-stopped
+        ports:
+            - '6379:6379'
+        volumes:
+            - sublist_dev_redisdata:/data
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+    mailpit:
+        image: axllent/mailpit:latest
+        restart: unless-stopped
+        ports:
+            - '1025:1025'
+            - '8025:8025'
+
+    mysql-legacy:
+        image: mysql:8.0
+        profiles: ['legacy']
+        restart: unless-stopped
+        environment:
+            MYSQL_DATABASE: whitelist_v1
+            MYSQL_USER: whitelist
+            MYSQL_PASSWORD: secret
+            MYSQL_ROOT_PASSWORD: secret
+        ports:
+            - '33060:3306'
+        volumes:
+            - sublist_dev_mysqldata:/var/lib/mysql
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h', 'localhost', '-psecret']
+            interval: 5s
+            timeout: 5s
+            retries: 15
+
+volumes:
+    sublist_dev_pgdata:
+    sublist_dev_redisdata:
+    sublist_dev_mysqldata:
