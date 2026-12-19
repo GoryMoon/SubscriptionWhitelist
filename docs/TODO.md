@@ -19,19 +19,19 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 1 — PostgreSQL Schema, Sqids/Hashids, RBAC Foundation & `migrate-v1`
-- [ ] PostgreSQL migrations:
-  - [ ] `channels` (incl. `legacy_hashid`, `owner_user_id`, `valid_plans`, `auto_sync`, `sync_option`, `grace_period_hours`, `list_dirty`, `requests`, `last_synced_at`, `last_sync_error`, `token_valid`)
-  - [ ] `twitch_users` (incl. `role`, `scopes`, encrypted OAuth tokens)
-  - [ ] `channel_members` (`channel_id`, `user_id`, `role`, `invited_by`)
-  - [ ] `minecraft_users`, `steam_users`, `patreon_users`
-  - [ ] `list_entries` (incl. `invalidated_at`, `UNIQUE(channel_id, username)`, clean nullable FKs)
-  - [ ] `request_stats` + `request_stats_hourly` rollup table
-  - [ ] `audit_logs` + `sync_runs`
-- [ ] Implement Sqids service (`channels`, `users`, `entries`) + Hashids legacy fallback decoder
-- [ ] Implement PHP Laravel `Crypt::decrypt` compatibility helper (AES-256-CBC + HMAC-SHA256 + PHP string unserialize) + v2 encryption
-- [ ] Implement `ChannelPolicy` RBAC layer + `admin:grant` / `admin:revoke` CLI commands
-- [ ] Build `migrate-v1` CLI command (MySQL v1 → Postgres v2, preserve PKs, reset sequences, populate `legacy_hashid`, seed `channel_members` owner rows, bootstrap `ADMIN_UID`, re-encrypt tokens, `--dry-run`)
-- [ ] Tests: golden PHP Hashids & `Crypt` vectors, Sqids round-trip, `ChannelPolicy` matrix, `migrate-v1` MySQL→Postgres integration test
+- [x] PostgreSQL migrations:
+  - [x] `channels` (incl. `legacy_hashid`, `owner_user_id`, `valid_plans`, `auto_sync`, `sync_option`, `grace_period_hours`, `list_dirty`, `requests`, `last_synced_at`, `last_sync_error`, `token_valid`)
+  - [x] `twitch_users` (incl. `role`, `scopes`, encrypted OAuth tokens)
+  - [x] `channel_members` (`channel_id`, `user_id`, `role`, `invited_by`)
+  - [x] `minecraft_users`, `steam_users`, `patreon_users`
+  - [x] `list_entries` (incl. `invalidated_at`, `UNIQUE(channel_id, username)`, clean nullable FKs)
+  - [x] `request_stats` + `request_stats_hourly` rollup table
+  - [x] `audit_logs` + `sync_runs`
+- [x] Implement Sqids service (`channels`, `users`, `entries`) + Hashids legacy fallback decoder
+- [x] Implement PHP Laravel `Crypt::decrypt` compatibility helper (AES-256-CBC + HMAC-SHA256 + PHP string unserialize) + v2 encryption
+- [x] Implement `ChannelPolicy` RBAC layer + `admin:grant` / `admin:revoke` CLI commands
+- [x] Build `migrate-v1` CLI command (MySQL v1 → Postgres v2, preserve PKs, reset sequences, populate `legacy_hashid`, seed `channel_members` owner rows, bootstrap `ADMIN_UID`, re-encrypt tokens, `--dry-run`, `--truncate`)
+- [x] Tests: golden PHP Hashids & `Crypt` vectors, Sqids round-trip, `ChannelPolicy` matrix, `admin:grant`/`admin:revoke`, `migrate-v1` snapshot + live MySQL 8 → Postgres 17 integration test
 
 ---
 
@@ -62,7 +62,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 
 ## Stage 4 — Background Jobs, Scheduler, CLI Commands & Reverb Realtime
 - [ ] Redis queue jobs: `SyncDispatcher`, `SyncChannel` (80-ID batching, 550-batch 5-min requeue, Prime grace period, broken-token error recording, `sync_runs`), `SyncUser`, `SyncMinecraftName`, `SyncAllMinecraftNames` (10-name chunking), `SyncMinecraftUuids` (`sessionserver`, 550-req 11-min chunking, multi-channel dirty invalidation fix), `CleanRequestStats` (configurable raw + hourly retention)
-- [ ] Scheduler (`1day` daily, `2day` Tue/Fri, `7day` weekly, `SyncMinecraftUuids` weekly, `CleanRequestStats` daily)
+- [ ] Scheduler (`daily` daily, `twice_weekly` Tue/Fri, `weekly` weekly, `SyncMinecraftUuids` weekly, `CleanRequestStats` daily)
 - [ ] Reverb private channel auth (`private-channel.{id}`, `private-users.{user_sqid}`, `private-admin.ops`) + events (`SubSyncDone`, `MCSyncDone`, `MCUserSyncDone`, throttled traffic ticks, admin ops events)
 - [ ] CLI commands: `sync-channel`, `sync-mc-names`, `sync-mc-uuids`
 - [ ] Tests: job integration tests (mocked HTTP + Postgres/Redis), rate-limit requeue, Prime grace period, multi-channel invalidation, `sync_runs`, retention cleanup, Reverb auth/broadcast tests

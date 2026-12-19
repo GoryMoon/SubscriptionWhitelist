@@ -32,7 +32,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
 ## ADR-004: PostgreSQL + Clean v2 Schema + `migrate-v1` CLI Tool
 - **Status:** Accepted
 - **Decision:** Switch from MySQL to **PostgreSQL 17** with a clean Sublist schema (fixing v1 nullable-FK drift and adding proper unique constraints). Provide a tested Go `migrate-v1` CLI command that migrates v1 MySQL data into Postgres, preserves exact integer primary keys, resets Postgres sequences (`setval`), decrypts Laravel PHP `APP_KEY` encrypted tokens (AES-256-CBC + HMAC-SHA256 + PHP `serialize()` string decoding), re-encrypts them with the v2 key, cleans/reports orphans, and supports `--dry-run`.
-- **Rationale:** Clean schema without legacy baggage, repeatable migration testing against production snapshots before cutover, and full PK preservation.
+- **Rationale:** Clean schema without legacy baggage, repeatable migration testing against production snapshots before cutover, and full PK preservation. During `migrate-v1`, duplicate `minecraft_users.uuid` rows (v1 stored 1 row per whitelist entry) are deduplicated to one canonical row per lowercase UUID while remapping `list_entries.minecraft_id`, and `steam_users` / `patreon_users` / `list_entries(channel_id, username)` collisions are resolved deterministically with warnings.
 
 ---
 

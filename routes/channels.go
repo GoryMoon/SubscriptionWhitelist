@@ -8,7 +8,7 @@ import (
 )
 
 func Channels(channel *routing.Channels) {
-	channel.Private("example-channel", func(_ *web.Request, _ *models.User) (bool, error) {
+	channel.Private("example-channel", func(_ *web.Request, _ *models.TwitchUser) (bool, error) {
 		return true, nil
 	})
 }

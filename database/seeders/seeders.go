@@ -14,11 +14,21 @@ var All = []laravel.Seeder{
 }
 
 func database(ctx context.Context) error {
-	// _, err := factories.User.CreateMany(ctx, 10)
+	owner, err := factories.TwitchUser.State(factories.Partner).Create(ctx, func(user *models.TwitchUser) {
+		user.Name = "sublist_demo"
+		user.DisplayName = "SublistDemo"
+	})
+	if err != nil {
+		return err
+	}
 
-	_, err := factories.User.Create(ctx, func(user *models.User) {
-		user.Name = "Test User"
-		user.Email = "test@example.com"
+	ch, err := factories.Channel.For(owner, "owner").State(factories.EnabledChannel).Create(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = factories.ChannelMember.For(ch).For(owner, "user").Create(ctx, func(m *models.ChannelMember) {
+		m.Role = models.ChannelRoleOwner
 	})
 
 	return err
