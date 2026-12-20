@@ -55,14 +55,14 @@ type LegacySnapshot struct {
 
 type LegacyChannel struct {
 	ID             int64
-	Enabled        bool
 	ValidPlans     sql.NullString
-	Sync           bool
 	SyncOption     string
-	WhitelistDirty bool
 	Requests       int64
 	CreatedAt      sql.NullTime
 	UpdatedAt      sql.NullTime
+	Enabled        bool
+	Sync           bool
+	WhitelistDirty bool
 }
 
 type LegacyTwitchUser struct {
@@ -549,74 +549,69 @@ func deduplicateMinecraftUsers(rows []LegacyMinecraftUser, report *MigrateV1Repo
 	return out, idMap
 }
 
-func deduplicateSteamUsers(rows []LegacySteamUser, userIDs map[int64]struct{}, report *MigrateV1Report) ([]LegacySteamUser, map[int64]int64) {
-	byUser := make(map[int64]LegacySteamUser, len(rows))
-	for _, st := range rows {
-		if _, ok := userIDs[st.UserID]; !ok {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("steam_user %d references missing twitch_user %d; skipped", st.ID, st.UserID))
+func deduplicateByUserID[T any](
+	rows []T,
+	userIDs map[int64]struct{},
+	entity string,
+	fields func(T) (id, userID int64, updatedAt sql.NullTime),
+	report *MigrateV1Report,
+) ([]T, map[int64]int64) {
+	byUser := make(map[int64]T, len(rows))
+	for _, row := range rows {
+		id, userID, updatedAt := fields(row)
+		if _, ok := userIDs[userID]; !ok {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d references missing twitch_user %d; skipped", entity, id, userID))
 			continue
 		}
 
-		existing, exists := byUser[st.UserID]
+		existing, exists := byUser[userID]
 		if !exists {
-			byUser[st.UserID] = st
+			byUser[userID] = row
 			continue
 		}
 
-		if isNewerTime(st.UpdatedAt, existing.UpdatedAt, st.ID, existing.ID) {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("steam_user %d duplicates user_id %d (kept %d)", existing.ID, st.UserID, st.ID))
-			byUser[st.UserID] = st
+		existingID, _, existingUpdatedAt := fields(existing)
+		if isNewerTime(updatedAt, existingUpdatedAt, id, existingID) {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d duplicates user_id %d (kept %d)", entity, existingID, userID, id))
+			byUser[userID] = row
 		} else {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("steam_user %d duplicates user_id %d (kept %d)", st.ID, st.UserID, existing.ID))
+			report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d duplicates user_id %d (kept %d)", entity, id, userID, existingID))
 		}
 	}
 
 	idMap := make(map[int64]int64, len(rows))
-	for _, st := range rows {
-		if canon, ok := byUser[st.UserID]; ok {
-			idMap[st.ID] = canon.ID
+	for _, row := range rows {
+		id, userID, _ := fields(row)
+		if canon, ok := byUser[userID]; ok {
+			canonID, _, _ := fields(canon)
+			idMap[id] = canonID
 		}
 	}
 
-	out := make([]LegacySteamUser, 0, len(byUser))
-	for _, st := range rows {
-		if canon, ok := byUser[st.UserID]; ok && canon.ID == st.ID {
-			out = append(out, canon)
+	out := make([]T, 0, len(byUser))
+	for _, row := range rows {
+		id, userID, _ := fields(row)
+		if canon, ok := byUser[userID]; ok {
+			canonID, _, _ := fields(canon)
+			if canonID == id {
+				out = append(out, canon)
+			}
 		}
 	}
 
 	return out, idMap
 }
 
+func deduplicateSteamUsers(rows []LegacySteamUser, userIDs map[int64]struct{}, report *MigrateV1Report) ([]LegacySteamUser, map[int64]int64) {
+	return deduplicateByUserID(rows, userIDs, "steam_user", func(r LegacySteamUser) (int64, int64, sql.NullTime) {
+		return r.ID, r.UserID, r.UpdatedAt
+	}, report)
+}
+
 func deduplicatePatreonUsers(rows []LegacyPatreonUser, userIDs map[int64]struct{}, report *MigrateV1Report) []LegacyPatreonUser {
-	byUser := make(map[int64]LegacyPatreonUser, len(rows))
-	for _, pt := range rows {
-		if _, ok := userIDs[pt.UserID]; !ok {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("patreon_user %d references missing twitch_user %d; skipped", pt.ID, pt.UserID))
-			continue
-		}
-
-		existing, exists := byUser[pt.UserID]
-		if !exists {
-			byUser[pt.UserID] = pt
-			continue
-		}
-
-		if isNewerTime(pt.UpdatedAt, existing.UpdatedAt, pt.ID, existing.ID) {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("patreon_user %d duplicates user_id %d (kept %d)", existing.ID, pt.UserID, pt.ID))
-			byUser[pt.UserID] = pt
-		} else {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("patreon_user %d duplicates user_id %d (kept %d)", pt.ID, pt.UserID, existing.ID))
-		}
-	}
-
-	out := make([]LegacyPatreonUser, 0, len(byUser))
-	for _, pt := range rows {
-		if canon, ok := byUser[pt.UserID]; ok && canon.ID == pt.ID {
-			out = append(out, canon)
-		}
-	}
-
+	out, _ := deduplicateByUserID(rows, userIDs, "patreon_user", func(r LegacyPatreonUser) (int64, int64, sql.NullTime) {
+		return r.ID, r.UserID, r.UpdatedAt
+	}, report)
 	return out
 }
 
@@ -752,135 +747,77 @@ func nullStringPtr(ns sql.NullString) *string {
 	return &s
 }
 
-func queryLegacyChannels(ctx context.Context, conn *sql.DB) ([]LegacyChannel, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, enabled, valid_plans, sync, sync_option, whitelist_dirty, requests, created_at, updated_at FROM channels ORDER BY id ASC")
+func queryLegacyRows[T any](ctx context.Context, conn *sql.DB, name, query string, scan func(*sql.Rows, *T) error) ([]T, error) {
+	rows, err := conn.QueryContext(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query channels: %w", err)
+		return nil, fmt.Errorf("migrate-v1: query %ss: %w", name, err)
 	}
 	defer rows.Close()
 
-	var out []LegacyChannel
+	var out []T
 	for rows.Next() {
-		var r LegacyChannel
-		if err := rows.Scan(&r.ID, &r.Enabled, &r.ValidPlans, &r.Sync, &r.SyncOption, &r.WhitelistDirty, &r.Requests, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan channel: %w", err)
+		var r T
+		if err := scan(rows, &r); err != nil {
+			return nil, fmt.Errorf("migrate-v1: scan %s: %w", name, err)
 		}
 		out = append(out, r)
 	}
 
 	return out, rows.Err()
+}
+
+func queryLegacyChannels(ctx context.Context, conn *sql.DB) ([]LegacyChannel, error) {
+	return queryLegacyRows(ctx, conn, "channel",
+		"SELECT id, enabled, valid_plans, sync, sync_option, whitelist_dirty, requests, created_at, updated_at FROM channels ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyChannel) error {
+			return rows.Scan(&r.ID, &r.Enabled, &r.ValidPlans, &r.Sync, &r.SyncOption, &r.WhitelistDirty, &r.Requests, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacyTwitchUsers(ctx context.Context, conn *sql.DB) ([]LegacyTwitchUser, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, uid, name, display_name, broadcaster_type, access_token, refresh_token, channel_id, created_at, updated_at FROM twitch_users ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query twitch_users: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacyTwitchUser
-	for rows.Next() {
-		var r LegacyTwitchUser
-		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.DisplayName, &r.BroadcasterType, &r.AccessToken, &r.RefreshToken, &r.ChannelID, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan twitch_user: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "twitch_user",
+		"SELECT id, uid, name, display_name, broadcaster_type, access_token, refresh_token, channel_id, created_at, updated_at FROM twitch_users ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyTwitchUser) error {
+			return rows.Scan(&r.ID, &r.UID, &r.Name, &r.DisplayName, &r.BroadcasterType, &r.AccessToken, &r.RefreshToken, &r.ChannelID, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacyMinecraftUsers(ctx context.Context, conn *sql.DB) ([]LegacyMinecraftUser, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, uuid, username, created_at, updated_at FROM minecraft_users ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query minecraft_users: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacyMinecraftUser
-	for rows.Next() {
-		var r LegacyMinecraftUser
-		if err := rows.Scan(&r.ID, &r.UUID, &r.Username, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan minecraft_user: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "minecraft_user",
+		"SELECT id, uuid, username, created_at, updated_at FROM minecraft_users ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyMinecraftUser) error {
+			return rows.Scan(&r.ID, &r.UUID, &r.Username, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacySteamUsers(ctx context.Context, conn *sql.DB) ([]LegacySteamUser, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, steam_id, name, profile_url, user_id, created_at, updated_at FROM steam_users ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query steam_users: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacySteamUser
-	for rows.Next() {
-		var r LegacySteamUser
-		if err := rows.Scan(&r.ID, &r.SteamID, &r.Name, &r.ProfileURL, &r.UserID, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan steam_user: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "steam_user",
+		"SELECT id, steam_id, name, profile_url, user_id, created_at, updated_at FROM steam_users ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacySteamUser) error {
+			return rows.Scan(&r.ID, &r.SteamID, &r.Name, &r.ProfileURL, &r.UserID, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacyPatreonUsers(ctx context.Context, conn *sql.DB) ([]LegacyPatreonUser, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, patreon_id, vanity, url, campaign_id, access_token, refresh_token, user_id, created_at, updated_at FROM patreon_users ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query patreon_users: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacyPatreonUser
-	for rows.Next() {
-		var r LegacyPatreonUser
-		if err := rows.Scan(&r.ID, &r.PatreonID, &r.Vanity, &r.URL, &r.CampaignID, &r.AccessToken, &r.RefreshToken, &r.UserID, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan patreon_user: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "patreon_user",
+		"SELECT id, patreon_id, vanity, url, campaign_id, access_token, refresh_token, user_id, created_at, updated_at FROM patreon_users ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyPatreonUser) error {
+			return rows.Scan(&r.ID, &r.PatreonID, &r.Vanity, &r.URL, &r.CampaignID, &r.AccessToken, &r.RefreshToken, &r.UserID, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacyWhitelists(ctx context.Context, conn *sql.DB) ([]LegacyWhitelist, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, username, valid, user_id, channel_id, minecraft_id, steam_id, created_at, updated_at FROM whitelists ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query whitelists: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacyWhitelist
-	for rows.Next() {
-		var r LegacyWhitelist
-		if err := rows.Scan(&r.ID, &r.Username, &r.Valid, &r.UserID, &r.ChannelID, &r.MinecraftID, &r.SteamID, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan whitelist: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "whitelist",
+		"SELECT id, username, valid, user_id, channel_id, minecraft_id, steam_id, created_at, updated_at FROM whitelists ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyWhitelist) error {
+			return rows.Scan(&r.ID, &r.Username, &r.Valid, &r.UserID, &r.ChannelID, &r.MinecraftID, &r.SteamID, &r.CreatedAt, &r.UpdatedAt)
+		})
 }
 
 func queryLegacyRequestStats(ctx context.Context, conn *sql.DB) ([]LegacyRequestStat, error) {
-	rows, err := conn.QueryContext(ctx, "SELECT id, channel_id, agent, ip, created_at, updated_at FROM request_stats ORDER BY id ASC")
-	if err != nil {
-		return nil, fmt.Errorf("migrate-v1: query request_stats: %w", err)
-	}
-	defer rows.Close()
-
-	var out []LegacyRequestStat
-	for rows.Next() {
-		var r LegacyRequestStat
-		if err := rows.Scan(&r.ID, &r.ChannelID, &r.Agent, &r.IP, &r.CreatedAt, &r.UpdatedAt); err != nil {
-			return nil, fmt.Errorf("migrate-v1: scan request_stat: %w", err)
-		}
-		out = append(out, r)
-	}
-
-	return out, rows.Err()
+	return queryLegacyRows(ctx, conn, "request_stat",
+		"SELECT id, channel_id, agent, ip, created_at, updated_at FROM request_stats ORDER BY id ASC",
+		func(rows *sql.Rows, r *LegacyRequestStat) error {
+			return rows.Scan(&r.ID, &r.ChannelID, &r.Agent, &r.IP, &r.CreatedAt, &r.UpdatedAt)
+		})
 }

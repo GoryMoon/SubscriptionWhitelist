@@ -36,16 +36,16 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 2 — Public List API, Dual-Domain Middleware, Caching, Rate Limiting & Stats
-- [ ] Write `docs/API_COMPATIBILITY.md` documenting exact contract for all canonical & legacy endpoints
-- [ ] Implement all 17 legacy underscore endpoints + canonical slash-separated endpoints (`/minecraft/allowlist`, `/minecraft/nl`, etc.) on both `/api` and `/list`
-- [ ] Sqids decode with `channels.legacy_hashid` fallback; exact 404 JSON error payloads; CORS (`*`)
-- [ ] Deterministic `ORDER BY list_entries.id ASC`, always `200 OK` full payload (no `ETag`/`304`), undashed 32-char Mojang UUIDs, valid JSON arrays (`[]` when empty)
-- [ ] Traefik dual-domain middleware (`whitelist.gorymoon.se` serves `/api/*`, `/list/*`, `/health*` directly; `301` redirects web UI `GET`/`HEAD` to `sublist.gorymoon.se`) + `TRUSTED_PROXIES` IP extraction
-- [ ] Redis caching with dirty-flag invalidation (`1800s` Twitch/MC/Steam, `300s` Patreon) + `singleflight` cache-stampede protection
-- [ ] Redis rate limiting (`60 req/min/IP`, `429` body `too many requests`)
-- [ ] Record `request_stats`, `request_stats_hourly` upserts, and `channels.requests` increment
-- [ ] Health endpoints: `/health` and `/health/ready` (Postgres + Redis)
-- [ ] Tests: table-driven compatibility suite (all endpoints × `/api` & `/list`), empty/index-0-filtered JSON arrays, `minecraft_twitch_nl`, `singleflight`, cache hit/invalidation, rate limiting, dual-domain redirect vs direct `200`, trusted proxy spoofing prevention
+- [x] Write `docs/API_COMPATIBILITY.md` documenting exact contract for all canonical & legacy endpoints
+- [x] Implement all 17 legacy underscore endpoints + canonical slash-separated endpoints (`/minecraft/allowlist`, `/minecraft/nl`, etc.) on both `/api` and `/list`
+- [x] Sqids decode with `channels.legacy_hashid` fallback; exact 404 JSON error payloads; CORS (`*`)
+- [x] Deterministic `ORDER BY list_entries.id ASC`, always `200 OK` full payload (no `ETag`/`304`), undashed 32-char Mojang UUIDs, valid JSON arrays (`[]` when empty)
+- [x] Traefik dual-domain middleware (`whitelist.gorymoon.se` serves `/api/*`, `/list/*`, `/health*` directly; `301` redirects web UI `GET`/`HEAD` to `sublist.gorymoon.se`) + `TRUSTED_PROXIES` IP extraction
+- [x] Redis caching with dirty-flag invalidation (`1800s` Twitch/MC/Steam, `300s` Patreon) + `singleflight` cache-stampede protection
+- [x] Redis rate limiting (`60 req/min/IP`, `429` body `too many requests`)
+- [x] Record `request_stats`, `request_stats_hourly` upserts, and `channels.requests` increment
+- [x] Health endpoints: `/health` and `/health/ready` (Postgres + Redis)
+- [x] Tests: table-driven compatibility suite (all endpoints × `/api` & `/list`), empty/index-0-filtered JSON arrays, `minecraft_twitch_nl`, `singleflight`, cache hit/invalidation, rate limiting, dual-domain redirect vs direct `200`, trusted proxy spoofing prevention
 
 ---
 

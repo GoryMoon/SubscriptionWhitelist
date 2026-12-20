@@ -1,12 +1,16 @@
 package bootstrap
 
 import (
+	"net/url"
+	"strings"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -19,17 +23,35 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/support/domains"
 )
 
 func Options() laravel.Options {
+	var appCfg services.Config
+
 	return laravel.Options{
+		Configure: func(cfg *config.Config, env *config.Env) {
+			appCfg = services.NewConfig(env)
+		},
 		Routes: laravel.Routes{
 			Web:      routes.Web,
 			API:      routes.API,
+			Bare:     routes.Bare,
 			Channels: routes.Channels,
-			Health:   "/up",
+			Health:   "/health",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			m.Proxies = appCfg.TrustedProxies
+			m.Global.Append(domains.LegacyDomainRedirect{})
+			m.Replace(middleware.HandleCORS{Paths: []string{"api/*", "list/*"}})
+
+			if cfg.App.Env == config.Production {
+				m.Remove(middleware.TrustHosts{})
+				m.Global.Prepend(domains.TrustHosts{
+					Hosts: trustedHosts(cfg.App.URL, appCfg.PrimaryDomain, appCfg.LegacyDomain),
+				})
+			}
+
 			m.Web.Append(auth.Session[models.TwitchUser]{Username: "uid"})
 
 			m.Web.Append(inertia.Middleware{
@@ -58,4 +80,29 @@ func share(r *web.Request) (inertia.Props, error) {
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
 	}, nil
+}
+
+func trustedHosts(appURL, primaryDomain, legacyDomain string) []string {
+	seen := map[string]struct{}{}
+	out := make([]string, 0, 3)
+
+	add := func(host string) {
+		h := strings.ToLower(strings.TrimSpace(host))
+		if h == "" {
+			return
+		}
+		if _, ok := seen[h]; ok {
+			return
+		}
+		seen[h] = struct{}{}
+		out = append(out, h)
+	}
+
+	if parsed, err := url.Parse(appURL); err == nil {
+		add(parsed.Hostname())
+	}
+	add(primaryDomain)
+	add(legacyDomain)
+
+	return out
 }

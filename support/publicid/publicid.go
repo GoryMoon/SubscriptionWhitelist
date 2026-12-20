@@ -34,28 +34,19 @@ func New(baseAlphabet string, minLength int) (*Coder, error) {
 		effectiveMin = uint8(minLength)
 	}
 
-	channelCoder, err := sqids.New(sqids.Options{
-		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:channel"),
-		MinLength: effectiveMin,
-	})
+	channelCoder, err := newDomainCoder(baseAlphabet, "channel", effectiveMin)
 	if err != nil {
-		return nil, fmt.Errorf("publicid: build channel coder: %w", err)
+		return nil, err
 	}
 
-	userCoder, err := sqids.New(sqids.Options{
-		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:user"),
-		MinLength: effectiveMin,
-	})
+	userCoder, err := newDomainCoder(baseAlphabet, "user", effectiveMin)
 	if err != nil {
-		return nil, fmt.Errorf("publicid: build user coder: %w", err)
+		return nil, err
 	}
 
-	entryCoder, err := sqids.New(sqids.Options{
-		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:entry"),
-		MinLength: effectiveMin,
-	})
+	entryCoder, err := newDomainCoder(baseAlphabet, "entry", effectiveMin)
 	if err != nil {
-		return nil, fmt.Errorf("publicid: build entry coder: %w", err)
+		return nil, err
 	}
 
 	return &Coder{
@@ -63,6 +54,18 @@ func New(baseAlphabet string, minLength int) (*Coder, error) {
 		user:    userCoder,
 		entry:   entryCoder,
 	}, nil
+}
+
+func newDomainCoder(baseAlphabet, domain string, minLength uint8) (*sqids.Sqids, error) {
+	c, err := sqids.New(sqids.Options{
+		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:"+domain),
+		MinLength: minLength,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("publicid: build %s coder: %w", domain, err)
+	}
+
+	return c, nil
 }
 
 func (c *Coder) EncodeChannel(id int64) (string, error) {
