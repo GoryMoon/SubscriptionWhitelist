@@ -50,12 +50,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 3 — External Integrations & Auth Flows (Twitch, Steam, Patreon, Mojang)
-- [ ] Twitch OAuth2 (`/login`, `/login/authorize`, `/token`, `/logout`), scopes (`channel:read:subscriptions`, `user:read:subscriptions`, `moderation:read` for broadcasters), session/broadcaster/admin middleware, intended-redirect handling
+- [ ] Twitch OAuth2 (`/login`, `/login/authorize`, `/token`, `/logout`), scopes (`channel:read:subscriptions`, `user:read:subscriptions`, persisted in `twitch_users.scopes` for future incremental scope upgrades), session/broadcaster/admin middleware, intended-redirect handling
 - [ ] Profile account deletion (`DELETE /profile`) capturing token before cascade delete & revoking at Twitch (fixes v1 bug)
-- [ ] Twitch Helix client: `CheckUserSubscription` (fixes user token refresh bug), batched `GetBroadcasterSubscriptions` (80 IDs/call + pagination + token refresh)
-- [ ] Steam OpenID 2.0 (`/profile/steam/link`, `/handle`, `/unlink`) + `ISteamUser/GetPlayerSummaries`
-- [ ] Patreon OAuth2 (`/profile/patreon/link`, `/handle`, `/unlink`, `/campaigns` with HMAC validation), published tiers, paginated members with `py`/`f`/`t`/`min`/`max`/`to` filters (fixes retry-after-refresh bug), wired into Stage 2 `patreon_*` endpoints
-- [ ] Mojang API client: single lookup, 10-name chunked batch lookup, `sessionserver` UUID → username lookup (replaces retired `/names` endpoint)
+- [ ] Twitch Helix client (`integrations/twitch`, wired into `services.Services`): `CheckUserSubscription` (fixes user token refresh bug), batched `GetBroadcasterSubscriptions` (80 IDs/call + pagination + token refresh)
+- [ ] Steam OpenID 2.0 (`/profile/steam/link`, `/handle`, `/unlink`) + `ISteamUser/GetPlayerSummaries` (`integrations/steam`, wired into `services.Services`)
+- [ ] Patreon OAuth2 (`/profile/patreon/link`, `/handle`, `/unlink`, `/campaigns` with HMAC validation), published tiers, paginated members with `py`/`f`/`t`/`min`/`max`/`to` filters (fixes retry-after-refresh bug), in `integrations/patreon` wired into Stage 2 `patreon_*` endpoints via `services.Services`
+- [ ] Mojang API client (`integrations/mojang`, wired into `services.Services`): single lookup, 10-name chunked batch lookup, `sessionserver` UUID → username lookup (replaces retired `/names` endpoint)
 - [ ] Tests: `httptest.Server` suites covering happy paths, 401 refresh & retry, Patreon filter combinations, Mojang chunking, Steam OpenID validation, auth/deletion flows
 
 ---
@@ -109,11 +109,12 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [ ] Multi-stage `docker/Dockerfile` (Node builds Vite → Go compiles binary → minimal non-root runtime image)
 - [ ] Production `docker/docker-compose.yml` (`app`, `worker`, `reverb`, `postgres`, `redis`, healthchecks, Traefik labels/notes) + `.env.production.example`
 - [ ] End-to-end parity verification: seed v1 MySQL → run `migrate-v1` → diff all 17 API endpoints between v1 and v2 → full Docker Compose smoke test (login, CSV import, public list, rate limit, Reverb live updates, SMTP email, admin dashboard)
+- [ ] Update Twitch & Patreon OAuth redirect URIs and app icon URLs for `sublist.gorymoon.se`
 - [ ] Verify production readiness with user, remove `legacy/` on `v2`, merge `v2` → `main`
 
 ---
 
 ## Post-v2 Backlog
-- [ ] **Delegated Moderator Setup & Invites UI:** Verify moderators via Twitch Helix (`user:read:moderated_channels` / `moderation:read`), mod-initiated pre-config + one-click streamer approval link, broadcaster "Invite from your Twitch Mods" picker, periodic auto-revoke on unmod
+- [ ] **Delegated Moderator Setup & Invites UI:** Incremental Twitch OAuth re-auth — request `moderation:read` only when a broadcaster enables moderator support (`GET /helix/moderation/moderators`) and `user:read:moderated_channels` only when a moderator uses the moderator flow (`GET /helix/moderation/channels`); mod-initiated pre-config + one-click streamer approval link, broadcaster "Invite from your Twitch Mods" picker, periodic auto-revoke on unmod
 - [ ] **Twitch EventSub Webhooks:** Real-time `channel.subscribe` / `channel.subscription.end` updates supplementing scheduled Helix syncs
 - [ ] **Additional Platforms:** Extensible architecture for Discord, YouTube memberships, Ko-fi, etc.

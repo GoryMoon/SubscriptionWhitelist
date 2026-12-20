@@ -13,6 +13,7 @@ Follow the native Laravel for Go package layout:
 - `handlers/` — Request handler packages organized by resource.
 - `models/` — Database models (and `CurrentUser`).
 - `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
+- `integrations/` — Dedicated external API client packages (`twitch`, `steam`, `patreon`, `mojang`) wired into `services.Services`.
 - `commands/` — Console commands (including `migrate-v1`, sync utilities) and scheduled tasks.
 - `jobs/` — Queued jobs.
 - `events/` & `listeners/` — Application events (including Reverb broadcasts) and listeners.
@@ -62,7 +63,7 @@ Follow the native Laravel for Go package layout:
 - **Public IDs:** Use **Sqids** for all canonical v2 public IDs (`channels`, `users`, `entries`). During `migrate-v1`, precompute each migrated channel's v1 Hashid into `channels.legacy_hashid` and fall back to it when Sqids decoding misses.
 - **Public List API:** Serve canonical slash-separated paths (`/api/{sqid}/minecraft/allowlist`, `/api/{sqid}/minecraft/nl`, etc.) AND all 17 legacy underscore paths on both `/api` (canonical) and `/list` (legacy alias). Always enforce deterministic `ORDER BY list_entries.id ASC`, always return **`200 OK` with full body** (no `ETag` / `304 Not Modified`), keep **undashed 32-char Mojang UUIDs**, always emit valid JSON arrays (`[]` when empty), and protect cache misses with `singleflight`.
 - **Web URLs:** Keep `/channel/{name}` for subscriber invites (`/channel/?channel=...` is dropped). Canonical management workspace is `/manage/{sqid}/...` (shared by owners, future moderators, and admins). Legacy `/broadcaster*` routes redirect to the matching `/manage/{sqid}*` page.
-- **RBAC:** Global admin lives in `twitch_users.role` (`'user' | 'admin'`), managed via the `admin:grant` / `admin:revoke` CLI commands (and optional `--admin-uid` on `migrate-v1`). Channel membership lives in `channel_members` (`'owner' | 'manager' | 'moderator'`). All channel actions authorize via one unified `ChannelPolicy`. Broadcaster OAuth includes `moderation:read` (stored in `twitch_users.scopes`) for future Twitch moderator verification.
+- **RBAC:** Global admin lives in `twitch_users.role` (`'user' | 'admin'`), managed via the `admin:grant` / `admin:revoke` CLI commands (and optional `--admin-uid` on `migrate-v1`). Channel membership lives in `channel_members` (`'owner' | 'manager' | 'moderator'`). All channel actions authorize via one unified `ChannelPolicy`. Granted Twitch OAuth scopes are stored in `twitch_users.scopes` so future moderator support can request `moderation:read` (when a broadcaster enables moderator support) and `user:read:moderated_channels` (for moderators) incrementally via re-auth rather than upfront.
 - **Bounded Stats Storage:** Keep raw `request_stats` on a short configurable retention window (default 72h) and maintain compact `request_stats_hourly` rollups (default 90 days) so disk usage remains small and bounded.
 
 ## Skills

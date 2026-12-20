@@ -20,7 +20,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
 
 ## ADR-003: Backend & Frontend Stack (Laravel Go + Inertia Vue 3 + Built-in Reverb)
 - **Status:** Accepted
-- **Decision:** Build v2 using **Laravel Go** (`go.laravel.com v0.4.0`, Go `1.27`, native root package layout: `bootstrap/`, `routes/`, `handlers/`, `models/`, `services/`, `commands/`, `jobs/`, `events/`, `listeners/`, `database/`, `resources/`, `tests/`), **Inertia v3 + Vue 3 + TypeScript + Tailwind CSS v4 + shadcn-vue / Reka UI** (`@tanstack/vue-table`, `Chart.js` v4 / `vue-chartjs`, dark/light mode), and built-in **Go Reverb** WebSockets.
+- **Decision:** Build v2 using **Laravel Go** (`go.laravel.com v0.4.0`, Go `1.27`, native root package layout: `bootstrap/`, `routes/`, `handlers/`, `models/`, `services/`, `integrations/`, `commands/`, `jobs/`, `events/`, `listeners/`, `database/`, `resources/`, `tests/`), **Inertia v3 + Vue 3 + TypeScript + Tailwind CSS v4 + shadcn-vue / Reka UI** (`@tanstack/vue-table`, `Chart.js` v4 / `vue-chartjs`, dark/light mode), and built-in **Go Reverb** WebSockets.
 - **Stage 0 Spike Findings:**
   1. `laravel new --go` (CLI `0.5.5`) currently scaffolds React 19 by default with no `--vue` flag, but `@inertiajs/vite` has first-class built-in Vue 3 support (`@inertiajs/vue3`, `@vitejs/plugin-vue`, `.vue` SFCs, SSR). We swapped the starter frontend directly to Vue 3.
   2. `go.laravel.com v0.4.0` includes a single-process Go Reverb server (`./sublist reverb:start`). For our single-VPS Docker Compose setup, running a dedicated `reverb` container from the same image gives us self-hosted WebSockets with zero third-party SaaS cost (`app` and `worker` publish signed events to `http://reverb:8080`).
@@ -71,7 +71,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
   - Store global admin status in `twitch_users.role` (`'user' | 'admin'`, default `'user'`), managed via the `admin:grant` / `admin:revoke` CLI commands (and optional `--admin-uid` during `migrate-v1`), with no runtime `ADMIN_UID` env var.
   - Model channel ownership & future delegation via `channels.owner_user_id` and `channel_members` (`channel_id`, `user_id`, `role: 'owner' | 'manager' | 'moderator'`, `invited_by`, `created_at`), auto-seeding `owner`.
   - Authorize every channel action through a unified `ChannelPolicy` (`entries.manage`, `links.view`, `sync.trigger`, `settings.edit`, `members.manage`, `integrations.manage`) with global admin override.
-  - Store granted OAuth scopes on `twitch_users.scopes`. Request `moderation:read` for broadcasters so future features can query `GET /helix/moderation/moderators` (alongside `user:read:moderated_channels` on moderators for `GET /helix/moderation/channels`). Migrated v1 tokens keep working without `moderation:read` until re-auth.
+  - Store granted OAuth scopes on `twitch_users.scopes`. Normal Twitch login requests only `channel:read:subscriptions` and `user:read:subscriptions` (matching v1). When moderator support is added post-v2, request `moderation:read` incrementally via re-auth only when a broadcaster enables moderator support on their channel (to query `GET /helix/moderation/moderators`), and `user:read:moderated_channels` only when a moderator uses the moderator flow (to query `GET /helix/moderation/channels`). Migrated v1 tokens keep working seamlessly.
 
 ---
 
