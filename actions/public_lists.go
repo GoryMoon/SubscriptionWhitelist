@@ -108,6 +108,7 @@ type allowlistEntry struct {
 func RenderPublicList(ctx context.Context, channel *models.Channel, spec ListFormat, query url.Values) (PublicListResult, error) {
 	svc := services.From(ctx)
 
+	// Resolve the list version and filter to build the cache key.
 	version, err := resolveListVersion(ctx, svc, channel)
 	if err != nil {
 		return PublicListResult{}, err
@@ -120,6 +121,7 @@ func RenderPublicList(ctx context.Context, channel *models.Channel, spec ListFor
 		cacheKey += ":" + filter.CacheKey()
 	}
 
+	// Check cache in case another caller populated it right before entering singleflight.
 	if body, ok, err := cache.Get[string](ctx, cacheKey); err != nil {
 		return PublicListResult{}, err
 	} else if ok {

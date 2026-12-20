@@ -11,7 +11,6 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"app/models"
-	"app/support/legacyv1"
 	"app/support/patreonfilter"
 	"app/support/publicid"
 )
@@ -31,11 +30,6 @@ type Config struct {
 	PrimaryDomain  string
 	LegacyDomain   string
 	TrustedProxies []string
-	AdminUID       string
-	LegacyAppKey   string
-	HashidsSalt    string
-	HashidsLength  int
-	LegacyMySQLDSN string
 }
 
 type Services struct {
@@ -47,20 +41,10 @@ type Services struct {
 }
 
 func NewConfig(env *config.Env) Config {
-	hashidsLen := env.Int("HASHIDS_LENGTH", legacyv1.DefaultHashidsLength)
-	if hashidsLen <= 0 {
-		hashidsLen = legacyv1.DefaultHashidsLength
-	}
-
 	return Config{
 		PrimaryDomain:  env.String("PRIMARY_DOMAIN", "sublist.gorymoon.se"),
 		LegacyDomain:   env.String("LEGACY_DOMAIN", "whitelist.gorymoon.se"),
 		TrustedProxies: env.List("TRUSTED_PROXIES"),
-		AdminUID:       env.String("ADMIN_UID", ""),
-		LegacyAppKey:   env.String("LEGACY_APP_KEY", ""),
-		HashidsSalt:    env.String("HASHIDS_SALT", ""),
-		HashidsLength:  hashidsLen,
-		LegacyMySQLDSN: env.String("LEGACY_MYSQL_DSN", ""),
 	}
 }
 

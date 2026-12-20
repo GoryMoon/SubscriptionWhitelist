@@ -76,10 +76,6 @@ func (u TwitchUser) HasScope(scope string) bool {
 	return slices.Contains(u.Scopes.V, scope)
 }
 
-func ShouldBootstrapAdmin(uid, adminUID string) bool {
-	return adminUID != "" && adminUID != "0" && uid == adminUID
-}
-
 func CurrentUser(ctx context.Context) *TwitchUser {
 	return auth.User[TwitchUser](ctx)
 }

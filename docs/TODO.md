@@ -30,7 +30,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [x] Implement Sqids service (`channels`, `users`, `entries`) + Hashids legacy fallback decoder
 - [x] Implement PHP Laravel `Crypt::decrypt` compatibility helper (AES-256-CBC + HMAC-SHA256 + PHP string unserialize) + v2 encryption
 - [x] Implement `ChannelPolicy` RBAC layer + `admin:grant` / `admin:revoke` CLI commands
-- [x] Build `migrate-v1` CLI command (MySQL v1 → Postgres v2, preserve PKs, reset sequences, populate `legacy_hashid`, seed `channel_members` owner rows, bootstrap `ADMIN_UID`, re-encrypt tokens, `--dry-run`, `--truncate`)
+- [x] Build `migrate-v1` CLI command (MySQL v1 → Postgres v2, preserve PKs, reset sequences, populate `legacy_hashid`, seed `channel_members` owner rows, optional `--admin-uid` bootstrap, re-encrypt tokens, `--dry-run`, `--truncate`)
 - [x] Tests: golden PHP Hashids & `Crypt` vectors, Sqids round-trip, `ChannelPolicy` matrix, `admin:grant`/`admin:revoke`, `migrate-v1` snapshot + live MySQL 8 → Postgres 17 integration test
 
 ---
@@ -42,7 +42,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [x] Deterministic `ORDER BY list_entries.id ASC`, always `200 OK` full payload (no `ETag`/`304`), undashed 32-char Mojang UUIDs, valid JSON arrays (`[]` when empty)
 - [x] Traefik dual-domain middleware (`whitelist.gorymoon.se` serves `/api/*`, `/list/*`, `/health*` directly; `301` redirects web UI `GET`/`HEAD` to `sublist.gorymoon.se`) + `TRUSTED_PROXIES` IP extraction
 - [x] Redis caching with dirty-flag invalidation (`1800s` Twitch/MC/Steam, `300s` Patreon) + `singleflight` cache-stampede protection
-- [x] Redis rate limiting (`60 req/min/IP`, `429` body `too many requests`)
+- [x] Redis rate limiting (`60 req/min/IP`, standard `429` response with `Retry-After`)
 - [x] Record `request_stats`, `request_stats_hourly` upserts, and `channels.requests` increment
 - [x] Health endpoints: `/health` and `/health/ready` (Postgres + Redis)
 - [x] Tests: table-driven compatibility suite (all endpoints × `/api` & `/list`), empty/index-0-filtered JSON arrays, `minecraft_twitch_nl`, `singleflight`, cache hit/invalidation, rate limiting, dual-domain redirect vs direct `200`, trusted proxy spoofing prevention

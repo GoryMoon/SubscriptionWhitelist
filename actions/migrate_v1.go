@@ -173,7 +173,7 @@ func LoadLegacyMySQLSnapshot(ctx context.Context, mysqlDSN string) (*LegacySnaps
 
 func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1Options) (*MigrateV1Report, error) {
 	if opts.HashidsSalt == "" {
-		return nil, errors.New("migrate-v1: HASHIDS_SALT is required to preserve legacy channel links")
+		return nil, errors.New("migrate-v1: --hashids-salt is required to preserve legacy channel links")
 	}
 	if opts.HashidsLength <= 0 {
 		opts.HashidsLength = legacyv1.DefaultHashidsLength
@@ -212,7 +212,7 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 			refreshEnc, refreshOK := reencryptLegacyToken(tx, opts.LegacyAppKey, u.RefreshToken, "twitch_user", u.ID, "refresh_token", report)
 
 			role := models.GlobalRoleUser
-			if models.ShouldBootstrapAdmin(u.UID, opts.AdminUID) {
+			if opts.AdminUID != "" && opts.AdminUID != "0" && u.UID == opts.AdminUID {
 				role = models.GlobalRoleAdmin
 			}
 
@@ -449,7 +449,7 @@ func reencryptLegacyToken(ctx context.Context, legacyAppKey string, raw sql.Null
 	}
 
 	if legacyAppKey == "" {
-		report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d %s skipped: LEGACY_APP_KEY is empty", entity, id, field))
+		report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d %s skipped: --legacy-app-key is empty", entity, id, field))
 		return nil, false
 	}
 

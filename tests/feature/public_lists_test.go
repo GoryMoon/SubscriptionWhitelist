@@ -384,7 +384,7 @@ func TestPublicListNotFoundErrorPayloads(t *testing.T) {
 	}
 }
 
-func TestPublicListRateLimitingReturnsPlainText429(t *testing.T) {
+func TestPublicListRateLimiting(t *testing.T) {
 	client := tests.New(t)
 	ctx := client.Context()
 
@@ -405,9 +405,6 @@ func TestPublicListRateLimitingReturnsPlainText429(t *testing.T) {
 
 	if got := res.Header.Get("Retry-After"); got == "" {
 		t.Error("expected Retry-After header on 429 response")
-	}
-	if got := res.Body; got != "too many requests" {
-		t.Errorf("429 body = %q, want %q", got, "too many requests")
 	}
 
 	// Another IP is unaffected.

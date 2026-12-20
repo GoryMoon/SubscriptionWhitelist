@@ -1,7 +1,6 @@
 package commands
 
 import (
-	"cmp"
 	"context"
 	"flag"
 	"fmt"
@@ -9,7 +8,6 @@ import (
 	"go.laravel.com/console"
 
 	"app/actions"
-	"app/services"
 	"app/support/legacyv1"
 )
 
@@ -29,40 +27,31 @@ func (*MigrateV1) Description() string {
 }
 
 func (m *MigrateV1) Flags(flags *flag.FlagSet) {
-	flags.StringVar(&m.mysqlDSN, "mysql-dsn", "", "v1 MySQL DSN (falls back to LEGACY_MYSQL_DSN)")
-	flags.StringVar(&m.legacyAppKey, "legacy-app-key", "", "v1 Laravel APP_KEY (falls back to LEGACY_APP_KEY)")
-	flags.StringVar(&m.hashidsSalt, "hashids-salt", "", "v1 HASHIDS_SALT (falls back to HASHIDS_SALT)")
-	flags.IntVar(&m.hashidsLength, "hashids-length", 0, "v1 HASHIDS_LENGTH (falls back to HASHIDS_LENGTH or 21)")
-	flags.StringVar(&m.adminUID, "admin-uid", "", "Initial global admin Twitch UID (falls back to ADMIN_UID)")
+	flags.StringVar(&m.mysqlDSN, "mysql-dsn", "", "v1 MySQL DSN (required)")
+	flags.StringVar(&m.legacyAppKey, "legacy-app-key", "", "v1 Laravel APP_KEY for decrypting OAuth tokens")
+	flags.StringVar(&m.hashidsSalt, "hashids-salt", "", "v1 Hashids salt for preserving legacy channel links (required)")
+	flags.IntVar(&m.hashidsLength, "hashids-length", 0, "v1 Hashids minimum length (default 21)")
+	flags.StringVar(&m.adminUID, "admin-uid", "", "Optional Twitch UID to grant global admin role during migration")
 	flags.BoolVar(&m.dryRun, "dry-run", false, "Run migration inside a transaction and roll back without committing")
 	flags.BoolVar(&m.truncate, "truncate", false, "Truncate target v2 tables before importing")
 }
 
 func (m *MigrateV1) Run(ctx context.Context, c *console.Console) error {
-	cfg := services.From(ctx).Config
-
-	dsn := cmp.Or(m.mysqlDSN, cfg.LegacyMySQLDSN)
-	legacyKey := cmp.Or(m.legacyAppKey, cfg.LegacyAppKey)
-	salt := cmp.Or(m.hashidsSalt, cfg.HashidsSalt)
 	length := m.hashidsLength
-	if length <= 0 {
-		length = cfg.HashidsLength
-	}
 	if length <= 0 {
 		length = legacyv1.DefaultHashidsLength
 	}
-	adminUID := cmp.Or(m.adminUID, cfg.AdminUID)
 
-	snap, err := actions.LoadLegacyMySQLSnapshot(ctx, dsn)
+	snap, err := actions.LoadLegacyMySQLSnapshot(ctx, m.mysqlDSN)
 	if err != nil {
 		return err
 	}
 
 	report, err := actions.MigrateV1Snapshot(ctx, snap, actions.MigrateV1Options{
-		LegacyAppKey:  legacyKey,
-		HashidsSalt:   salt,
+		LegacyAppKey:  m.legacyAppKey,
+		HashidsSalt:   m.hashidsSalt,
 		HashidsLength: length,
-		AdminUID:      adminUID,
+		AdminUID:      m.adminUID,
 		DryRun:        m.dryRun,
 		Truncate:      m.truncate,
 	})

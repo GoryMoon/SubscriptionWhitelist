@@ -38,7 +38,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
 
 ## ADR-005: Sqids for v2 IDs + `channels.legacy_hashid` Fallback
 - **Status:** Accepted
-- **Decision:** Adopt **Sqids** (custom shuffled alphabet, min length `10`) for all canonical v2 public IDs (`channels`, `users`, `entries`). Because Sqids is not wire-compatible with Hashids, `migrate-v1` precomputes each migrated channel's v1 Hashid (using `HASHIDS_SALT` and `HASHIDS_LENGTH`) into a unique nullable `channels.legacy_hashid` column. Public list routes decode `{id}` via Sqids first and fall back to `legacy_hashid`.
+- **Decision:** Adopt **Sqids** (custom shuffled alphabet, min length `10`) for all canonical v2 public IDs (`channels`, `users`, `entries`). Because Sqids is not wire-compatible with Hashids, `migrate-v1` precomputes each migrated channel's v1 Hashid (using `--hashids-salt` and `--hashids-length`) into a unique nullable `channels.legacy_hashid` column. Public list routes decode `{id}` via Sqids first and fall back to `legacy_hashid`.
 - **Rationale:** Short, clean, profanity-free v2 IDs with zero risk of breaking existing v1 broadcaster links and zero Sqid/Hashid decoding collisions.
 
 ---
@@ -68,7 +68,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
 ## ADR-008: Database RBAC & Twitch Moderator Verification Preparation
 - **Status:** Accepted
 - **Decision:**
-  - Store global admin status in `twitch_users.role` (`'user' | 'admin'`, default `'user'`). Keep `ADMIN_UID` strictly as a bootstrap/recovery seed (`migrate-v1` + first login + CLI `admin:grant` / `admin:revoke`).
+  - Store global admin status in `twitch_users.role` (`'user' | 'admin'`, default `'user'`), managed via the `admin:grant` / `admin:revoke` CLI commands (and optional `--admin-uid` during `migrate-v1`), with no runtime `ADMIN_UID` env var.
   - Model channel ownership & future delegation via `channels.owner_user_id` and `channel_members` (`channel_id`, `user_id`, `role: 'owner' | 'manager' | 'moderator'`, `invited_by`, `created_at`), auto-seeding `owner`.
   - Authorize every channel action through a unified `ChannelPolicy` (`entries.manage`, `links.view`, `sync.trigger`, `settings.edit`, `members.manage`, `integrations.manage`) with global admin override.
   - Store granted OAuth scopes on `twitch_users.scopes`. Request `moderation:read` for broadcasters so future features can query `GET /helix/moderation/moderators` (alongside `user:read:moderated_channels` on moderators for `GET /helix/moderation/channels`). Migrated v1 tokens keep working without `moderation:read` until re-auth.

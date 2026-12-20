@@ -21,7 +21,7 @@ In `production`, `TrustHosts` allows only the `APP_URL` host, `PRIMARY_DOMAIN`, 
 
 ## 2. Prefixes, CORS & Channel ID Resolution
 
-- **Prefixes:** Every list endpoint is mounted under **both** `/api/{id}/...` (canonical) and `/list/{id}/...` (legacy alias). Both prefixes run the same global middleware (`Trusted proxies`, `SecurityHeaders`, `TrustHosts` in production, `HandleCORS`, `LegacyDomainRedirect`) and route middleware (`PublicListThrottle`).
+- **Prefixes:** Every list endpoint is mounted under **both** `/api/{id}/...` (canonical) and `/list/{id}/...` (legacy alias). Both prefixes run the same global middleware (`Trusted proxies`, `SecurityHeaders`, `TrustHosts` in production, `HandleCORS`, `LegacyDomainRedirect`) and route middleware (`middleware.ThrottlePerMinute(60).WithBucket("public-lists")`).
 - **CORS:** Both `/api/*` and `/list/*` allow cross-origin requests from any origin (`Access-Control-Allow-Origin: *`), including `OPTIONS` preflights.
 - **Public ID Lookup Order:**
   1. Decode `{id}` as a domain-separated channel **Sqid** (`channels` domain). If valid and found in `channels.id`, return that channel.
@@ -94,7 +94,7 @@ The live Patreon API provider is wired in Stage 3; until then, the default provi
 | Unknown channel Sqid / `legacy_hashid` | `404` | `application/json` | `{"message":"Id not found"}` |
 | Unknown endpoint under `/{prefix}/{id}/...` (non-empty trailing path) | `404` | `application/json` | `{"message":"Invalid endpoint"}` |
 | Root `/{prefix}`, `/{prefix}/`, or `/{prefix}/{id}/` | `404` | `application/json` | `{"message":"Not Found"}` |
-| Rate limit exceeded | `429` | `text/plain` | `too many requests` |
+| Rate limit exceeded | `429` | Standard Laravel `429` (`application/json` or `text/html` per `Accept`) | Standard framework `Too Many Attempts` error with `Retry-After` and `X-RateLimit-*` headers |
 
 ---
 
@@ -103,7 +103,7 @@ The live Patreon API provider is wired in Stage 3; until then, the default provi
 - **Versioned cache invalidation:** Each channel has a version counter key `list:ver:{channelID}` (`7d` TTL). List cache entries live at `list:{channelID}:v{version}:{canonicalFormat}[:{patreonFilterKey}]`.
   - When `channels.list_dirty` is `true`, serving a request atomically clears `list_dirty = false` and bumps the version counter (invalidating all cached formats for that channel). Background jobs and management actions invalidate caches simply by setting `channels.list_dirty = true`.
 - **Stampede protection:** Cache misses coalesce per cache key using `golang.org/x/sync/singleflight`, running with `context.WithoutCancel(ctx)` and a `15s` timeout so one cancelled client does not abort concurrent waiters. Note: coalesced waiters all record `cache_hit = false` (they missed the cache, even though only the singleflight leader queries Postgres/Patreon).
-- **Rate limiting:** `60 req/min/IP` in shared bucket `public-lists` (backed by Redis in dev/prod, memory in tests). Responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Exceeded requests return `429` with `Retry-After` and plain text body `too many requests`.
+- **Rate limiting:** `60 req/min/IP` in shared bucket `public-lists` (backed by Redis in dev/prod, memory in tests). Responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Exceeded requests return a standard `429 Too Many Requests` response with `Retry-After`.
 
 ---
 
