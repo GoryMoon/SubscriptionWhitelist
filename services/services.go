@@ -10,6 +10,10 @@ import (
 	"go.laravel.com/redis"
 	"golang.org/x/sync/singleflight"
 
+	"app/integrations/mojang"
+	"app/integrations/patreon"
+	"app/integrations/steam"
+	"app/integrations/twitch"
 	"app/models"
 	"app/support/patreonfilter"
 	"app/support/publicid"
@@ -18,12 +22,6 @@ import (
 // PatreonMemberProvider fetches filtered Patreon member full names for a channel.
 type PatreonMemberProvider interface {
 	FetchMemberNames(ctx context.Context, channel *models.Channel, filter patreonfilter.Filter) ([]string, error)
-}
-
-type noopPatreonProvider struct{}
-
-func (noopPatreonProvider) FetchMemberNames(context.Context, *models.Channel, patreonfilter.Filter) ([]string, error) {
-	return []string{}, nil
 }
 
 type Config struct {
@@ -36,7 +34,11 @@ type Services struct {
 	Config     Config
 	IDs        *publicid.Coder
 	ListFlight *singleflight.Group
+	Twitch     *twitch.Client
+	Steam      *steam.Client
 	Patreon    PatreonMemberProvider
+	PatreonAPI *patreon.Client
+	Mojang     *mojang.Client
 	PingRedis  func(ctx context.Context) error
 }
 
@@ -66,11 +68,31 @@ func New(env *config.Env, app *laravel.App) Services {
 		return redis.From(ctx).Ping(ctx).Err()
 	}
 
+	twitchClient := twitch.NewClient(twitch.Config{
+		ClientID:     env.Require("TWITCH_CLIENT_ID"),
+		ClientSecret: env.Require("TWITCH_CLIENT_SECRET"),
+	})
+
+	steamClient := steam.NewClient(steam.Config{
+		APIKey: env.Require("STEAM_API_KEY"),
+	})
+
+	patreonClient := patreon.NewClient(patreon.Config{
+		ClientID:     env.Require("PATREON_CLIENT_ID"),
+		ClientSecret: env.Require("PATREON_CLIENT_SECRET"),
+	})
+
+	mojangClient := mojang.NewClient(mojang.Config{})
+
 	return Services{
 		Config:     NewConfig(env),
 		IDs:        coder,
 		ListFlight: new(singleflight.Group),
-		Patreon:    noopPatreonProvider{},
+		Twitch:     twitchClient,
+		Steam:      steamClient,
+		Patreon:    patreonClient,
+		PatreonAPI: patreonClient,
+		Mojang:     mojangClient,
 		PingRedis:  pingRedis,
 	}
 }

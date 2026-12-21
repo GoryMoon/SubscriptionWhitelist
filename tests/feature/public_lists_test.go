@@ -69,7 +69,7 @@ func TestPublicListAllCanonicalAndLegacyRoutesOnBothPrefixes(t *testing.T) {
 		u.DisplayName = "AliceTTV"
 	})
 	mcAlice := client.Create(factories.MinecraftUser, func(m *models.MinecraftUser) {
-		m.UUID = "069a79f444e94726a5befca90e38aaf5"
+		m.UUID = "069a79f4-44e9-4726-a5be-fca90e38aaf5"
 		m.Username = "AliceMC"
 	})
 	steamAlice := client.Create(factories.SteamUser.For(userAlice, "user"), func(s *models.SteamUser) {
@@ -84,7 +84,7 @@ func TestPublicListAllCanonicalAndLegacyRoutesOnBothPrefixes(t *testing.T) {
 		u.DisplayName = "bobmc" // Case-insensitive match with BobMC -> omit ":twitch".
 	})
 	mcBob := client.Create(factories.MinecraftUser, func(m *models.MinecraftUser) {
-		m.UUID = "853c80ef3c3749fdaa49938b674adae6"
+		m.UUID = "853c80ef-3c37-49fd-aa49-938b674adae6"
 		m.Username = "BobMC"
 	})
 	steamBob := client.Create(factories.SteamUser.For(userBob, "user"), func(s *models.SteamUser) {
@@ -105,7 +105,7 @@ func TestPublicListAllCanonicalAndLegacyRoutesOnBothPrefixes(t *testing.T) {
 
 	// Custom entry with MC only (no Twitch user) -> minecraft/twitch/nl omits ":twitch".
 	mcDave := client.Create(factories.MinecraftUser, func(m *models.MinecraftUser) {
-		m.UUID = "61699b2ed3274a019f1e0ea8c3f06bc6"
+		m.UUID = "61699b2e-d327-4a01-9f1e-0ea8c3f06bc6"
 		m.Username = "DaveMC"
 	})
 	daveEntry := client.Create(factories.ListEntry.For(ch).For(mcDave, "minecraft").State(factories.CustomEntry), func(e *models.ListEntry) {
@@ -133,10 +133,10 @@ func TestPublicListAllCanonicalAndLegacyRoutesOnBothPrefixes(t *testing.T) {
 		{"minecraft/nl", "minecraft_nl", "text/plain; charset=UTF-8", "AliceMC\nBobMC\nDaveMC"},
 		{"minecraft/twitch/nl", "minecraft_twitch_nl", "text/plain; charset=UTF-8", "AliceMC:AliceTTV\nBobMC\nDaveMC"},
 		{"minecraft/json", "minecraft_json_array", "application/json; charset=UTF-8", `["AliceMC","BobMC","DaveMC"]`},
-		{"minecraft/uuid/csv", "minecraft_uuid_csv", "text/csv; charset=UTF-8", "069a79f444e94726a5befca90e38aaf5,853c80ef3c3749fdaa49938b674adae6,61699b2ed3274a019f1e0ea8c3f06bc6"},
-		{"minecraft/uuid/nl", "minecraft_uuid_nl", "text/plain; charset=UTF-8", "069a79f444e94726a5befca90e38aaf5\n853c80ef3c3749fdaa49938b674adae6\n61699b2ed3274a019f1e0ea8c3f06bc6"},
-		{"minecraft/uuid/json", "minecraft_uuid_json_array", "application/json; charset=UTF-8", `["069a79f444e94726a5befca90e38aaf5","853c80ef3c3749fdaa49938b674adae6","61699b2ed3274a019f1e0ea8c3f06bc6"]`},
-		{"minecraft/allowlist", "minecraft_whitelist", "application/json; charset=UTF-8", `[{"uuid":"069a79f444e94726a5befca90e38aaf5","name":"AliceMC"},{"uuid":"853c80ef3c3749fdaa49938b674adae6","name":"BobMC"},{"uuid":"61699b2ed3274a019f1e0ea8c3f06bc6","name":"DaveMC"}]`},
+		{"minecraft/uuid/csv", "minecraft_uuid_csv", "text/csv; charset=UTF-8", "069a79f4-44e9-4726-a5be-fca90e38aaf5,853c80ef-3c37-49fd-aa49-938b674adae6,61699b2e-d327-4a01-9f1e-0ea8c3f06bc6"},
+		{"minecraft/uuid/nl", "minecraft_uuid_nl", "text/plain; charset=UTF-8", "069a79f4-44e9-4726-a5be-fca90e38aaf5\n853c80ef-3c37-49fd-aa49-938b674adae6\n61699b2e-d327-4a01-9f1e-0ea8c3f06bc6"},
+		{"minecraft/uuid/json", "minecraft_uuid_json_array", "application/json; charset=UTF-8", `["069a79f4-44e9-4726-a5be-fca90e38aaf5","853c80ef-3c37-49fd-aa49-938b674adae6","61699b2e-d327-4a01-9f1e-0ea8c3f06bc6"]`},
+		{"minecraft/allowlist", "minecraft_whitelist", "application/json; charset=UTF-8", `[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","name":"AliceMC"},{"uuid":"853c80ef-3c37-49fd-aa49-938b674adae6","name":"BobMC"},{"uuid":"61699b2e-d327-4a01-9f1e-0ea8c3f06bc6","name":"DaveMC"}]`},
 		{"steam/csv", "steam_csv", "text/csv; charset=UTF-8", "76561198000000001,76561198000000002"},
 		{"steam/nl", "steam_nl", "text/plain; charset=UTF-8", "76561198000000001\n76561198000000002"},
 		{"steam/json", "steam_json_array", "application/json; charset=UTF-8", `["76561198000000001","76561198000000002"]`},

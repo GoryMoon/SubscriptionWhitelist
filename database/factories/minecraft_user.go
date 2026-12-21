@@ -2,7 +2,6 @@ package factories
 
 import (
 	"fmt"
-	"strings"
 
 	"go.laravel.com/factory"
 
@@ -11,7 +10,7 @@ import (
 
 var MinecraftUser = factory.New(func(fake *factory.Faker) models.MinecraftUser {
 	n := fake.Unique().Number(1, 999999999)
-	uuid := strings.Repeat("0", 32-len(fmt.Sprintf("%x", n))) + fmt.Sprintf("%x", n)
+	uuid := fmt.Sprintf("00000000-0000-0000-0000-%012x", n)
 
 	return models.MinecraftUser{
 		UUID:     uuid,

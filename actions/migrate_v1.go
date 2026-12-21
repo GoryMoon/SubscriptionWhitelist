@@ -13,7 +13,9 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 
+	"app/integrations/mojang"
 	"app/models"
 	"app/support/legacyv1"
 )
@@ -180,11 +182,11 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 	}
 
 	if !opts.Truncate {
-		existingUsers, err := db.SelectOne[int64](ctx, "SELECT COUNT(*) FROM twitch_users")
+		existingUsers, err := model.Query[models.TwitchUser]().Count(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("migrate-v1: check twitch_users: %w", err)
 		}
-		existingChannels, err := db.SelectOne[int64](ctx, "SELECT COUNT(*) FROM channels")
+		existingChannels, err := model.Query[models.Channel]().Count(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("migrate-v1: check channels: %w", err)
 		}
@@ -515,7 +517,7 @@ func normalizeValidPlans(raw sql.NullString, channelID int64) (*string, string) 
 func deduplicateMinecraftUsers(rows []LegacyMinecraftUser, report *MigrateV1Report) ([]LegacyMinecraftUser, map[int64]int64) {
 	byUUID := make(map[string]LegacyMinecraftUser, len(rows))
 	for _, mc := range rows {
-		key := strings.ToLower(strings.TrimSpace(mc.UUID))
+		key := mojang.NormalizeUUID(mc.UUID)
 		existing, exists := byUUID[key]
 		if !exists {
 			mc.UUID = key
@@ -534,13 +536,13 @@ func deduplicateMinecraftUsers(rows []LegacyMinecraftUser, report *MigrateV1Repo
 
 	idMap := make(map[int64]int64, len(rows))
 	for _, mc := range rows {
-		key := strings.ToLower(strings.TrimSpace(mc.UUID))
+		key := mojang.NormalizeUUID(mc.UUID)
 		idMap[mc.ID] = byUUID[key].ID
 	}
 
 	out := make([]LegacyMinecraftUser, 0, len(byUUID))
 	for _, mc := range rows {
-		key := strings.ToLower(strings.TrimSpace(mc.UUID))
+		key := mojang.NormalizeUUID(mc.UUID)
 		if byUUID[key].ID == mc.ID {
 			out = append(out, byUUID[key])
 		}

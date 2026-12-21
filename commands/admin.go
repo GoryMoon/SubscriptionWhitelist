@@ -50,7 +50,8 @@ func (*AdminRevoke) Run(ctx context.Context, c *console.Console) error {
 func setUserGlobalRole(ctx context.Context, c *console.Console, identifier string, role models.GlobalRole) error {
 	target := strings.TrimSpace(identifier)
 	user, err := model.Query[models.TwitchUser]().
-		WhereRaw("name = ? OR uid = ?", strings.ToLower(target), target).
+		WhereEq("name", strings.ToLower(target)).
+		OrWhereEq("uid", target).
 		First(ctx)
 	if err != nil {
 		return fmt.Errorf("twitch user %q not found: %w", target, err)

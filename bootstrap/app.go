@@ -24,6 +24,7 @@ import (
 	"app/routes"
 	"app/services"
 	"app/support/domains"
+	"app/support/sliceutil"
 )
 
 func Options() laravel.Options {
@@ -79,30 +80,18 @@ func share(r *web.Request) (inertia.Props, error) {
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
+		"error":  r.Session().Get("error"),
+		"auth": inertia.Props{
+			"user": models.CurrentUser(r),
+		},
 	}, nil
 }
 
 func trustedHosts(appURL, primaryDomain, legacyDomain string) []string {
-	seen := map[string]struct{}{}
-	out := make([]string, 0, 3)
-
-	add := func(host string) {
-		h := strings.ToLower(strings.TrimSpace(host))
-		if h == "" {
-			return
-		}
-		if _, ok := seen[h]; ok {
-			return
-		}
-		seen[h] = struct{}{}
-		out = append(out, h)
-	}
-
+	candidates := make([]string, 0, 3)
 	if parsed, err := url.Parse(appURL); err == nil {
-		add(parsed.Hostname())
+		candidates = append(candidates, strings.ToLower(parsed.Hostname()))
 	}
-	add(primaryDomain)
-	add(legacyDomain)
-
-	return out
+	candidates = append(candidates, strings.ToLower(primaryDomain), strings.ToLower(legacyDomain))
+	return sliceutil.UniqueStrings(candidates)
 }

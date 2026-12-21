@@ -43,9 +43,9 @@ Every endpoint below is served on both `/api/{id}/...` (canonical) and `/list/{i
 | `minecraft/nl` | `minecraft_nl` | `text/plain; charset=UTF-8` | `1800s` | `minecraft` | Newline-separated Minecraft usernames |
 | `minecraft/twitch/nl` | `minecraft_twitch_nl` | `text/plain; charset=UTF-8` | `1800s` | `minecraft` | `mc.username` if no linked Twitch user or case-insensitive equal to `user.display_name`; else `mc.username:user.display_name` |
 | `minecraft/json` | `minecraft_json_array` | `application/json; charset=UTF-8` | `1800s` | `minecraft` | JSON array of Minecraft usernames |
-| `minecraft/uuid/csv` | `minecraft_uuid_csv` | `text/csv; charset=UTF-8` | `1800s` | `minecraft` | Comma-separated undashed 32-char Mojang UUIDs |
-| `minecraft/uuid/nl` | `minecraft_uuid_nl` | `text/plain; charset=UTF-8` | `1800s` | `minecraft` | Newline-separated undashed 32-char Mojang UUIDs |
-| `minecraft/uuid/json` | `minecraft_uuid_json_array` | `application/json; charset=UTF-8` | `1800s` | `minecraft` | JSON array of undashed 32-char Mojang UUIDs |
+| `minecraft/uuid/csv` | `minecraft_uuid_csv` | `text/csv; charset=UTF-8` | `1800s` | `minecraft` | Comma-separated standard hyphenated 36-char UUIDs |
+| `minecraft/uuid/nl` | `minecraft_uuid_nl` | `text/plain; charset=UTF-8` | `1800s` | `minecraft` | Newline-separated standard hyphenated 36-char UUIDs |
+| `minecraft/uuid/json` | `minecraft_uuid_json_array` | `application/json; charset=UTF-8` | `1800s` | `minecraft` | JSON array of standard hyphenated 36-char UUIDs |
 | `minecraft/allowlist` | `minecraft_whitelist` | `application/json; charset=UTF-8` | `1800s` | `minecraft` | Vanilla allowlist JSON array: `[{"uuid":"...","name":"..."}]` |
 | `steam/csv` | `steam_csv` | `text/csv; charset=UTF-8` | `1800s` | `steam` | Comma-separated Steam64 IDs |
 | `steam/nl` | `steam_nl` | `text/plain; charset=UTF-8` | `1800s` | `steam` | Newline-separated Steam64 IDs |
@@ -62,7 +62,7 @@ Also mounted on `/api`: `GET /api/version` (reports Sublist build metadata: `nam
 
 1. **Deterministic ordering:** All non-Patreon queries order rows by `list_entries.id ASC`.
 2. **Always `200 OK` with full body:** Never emit `ETag` or `304 Not Modified` on public list responses; game servers and mod clients expect the full list body on every `200 OK`.
-3. **Undashed 32-char UUIDs:** Minecraft UUID endpoints always emit undashed 32-character Mojang UUIDs.
+3. **Hyphenated 36-char UUIDs:** Minecraft UUID endpoints emit standard lowercase hyphenated 36-character UUIDs (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`). Mojang's raw 32-char undashed IDs are normalized on lookup and during `migrate-v1`.
 4. **Always valid JSON arrays (v1 bug fix):** In v1 PHP, calling `->toArray()` on a filtered Collection preserved sparse integer keys; if entry index `0` was invalid, `json_encode` emitted a JSON object (`{"1":"..."}`) instead of an array. v2 always serializes JSON lists as JSON arrays and empty lists as `[]` (never `null`).
 5. **`channels.enabled` does not block reads:** Disabling a channel controls invite/management behavior, matching v1 where public list URLs continue returning `200 OK`.
 6. **Grace period support:** When `channels.grace_period_hours > 0`, entries with `valid = false` remain included while `now < invalidated_at + grace_period_hours`. When `0`, only `valid = true` rows are queried.

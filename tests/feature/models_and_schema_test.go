@@ -28,7 +28,7 @@ func TestTwitchUserTokensAreEncryptedAtRestAndHiddenFromJSON(t *testing.T) {
 	}
 	plain := user.AccessToken.Value
 
-	rawToken, err := db.SelectOne[string](ctx, "SELECT access_token FROM twitch_users WHERE id = ?", user.ID)
+	rawToken, err := db.Table("twitch_users").WhereEq("id", user.ID).Value[string](ctx, "access_token")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,13 +122,13 @@ func TestRelationshipsConstraintsAndCascades(t *testing.T) {
 	}
 
 	// Duplicate (channel_id, username) must fail unique constraint.
-	_, err = db.Exec(ctx, "INSERT INTO list_entries (channel_id, username, valid, created_at, updated_at) VALUES (?, ?, true, NOW(), NOW())", ch.ID, entry.Username)
+	err = model.Create(ctx, &models.ListEntry{ChannelID: ch.ID, Username: entry.Username, Valid: true})
 	if !db.IsUniqueViolation(err) {
 		t.Errorf("expected unique violation on duplicate (channel_id, username), got %v", err)
 	}
 
 	// Duplicate subscriber (channel_id, user_id) must fail partial unique index.
-	_, err = db.Exec(ctx, "INSERT INTO list_entries (channel_id, user_id, username, valid, created_at, updated_at) VALUES (?, ?, 'second_name', true, NOW(), NOW())", ch.ID, sub.ID)
+	err = model.Create(ctx, &models.ListEntry{ChannelID: ch.ID, UserID: &sub.ID, Username: "second_name", Valid: true})
 	if !db.IsUniqueViolation(err) {
 		t.Errorf("expected unique violation on duplicate subscriber (channel_id, user_id), got %v", err)
 	}
@@ -138,7 +138,7 @@ func TestRelationshipsConstraintsAndCascades(t *testing.T) {
 	client.Create(factories.ListEntry.For(ch).State(factories.CustomEntry))
 
 	// Duplicate (channel_id, user_id) membership must fail unique constraint.
-	_, err = db.Exec(ctx, "INSERT INTO channel_members (channel_id, user_id, role, created_at, updated_at) VALUES (?, ?, 'moderator', NOW(), NOW())", ch.ID, owner.ID)
+	err = model.Create(ctx, &models.ChannelMember{ChannelID: ch.ID, UserID: owner.ID, Role: models.ChannelRoleModerator})
 	if !db.IsUniqueViolation(err) {
 		t.Errorf("expected unique violation on duplicate channel_member, got %v", err)
 	}

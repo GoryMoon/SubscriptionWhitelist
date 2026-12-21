@@ -6,9 +6,13 @@ ignore ./node_modules
 
 require (
 	github.com/go-sql-driver/mysql v1.11.0
+	github.com/google/uuid v1.6.0
+	github.com/nicklaw5/helix/v2 v2.34.0
 	github.com/speps/go-hashids/v2 v2.0.1
 	github.com/sqids/sqids-go v0.4.1
+	github.com/yohcop/openid-go v1.0.1
 	go.laravel.com v0.4.0
+	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 )
 
@@ -20,8 +24,8 @@ require (
 	github.com/gertd/go-pluralize v0.2.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
+	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
 	github.com/google/go-cmp v0.7.0 // indirect
-	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.35.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect

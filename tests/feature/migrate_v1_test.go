@@ -185,6 +185,13 @@ func TestMigrateV1SnapshotPreservesIDsDecryptsTokensAndDeduplicates(t *testing.T
 	if entry.MinecraftID == nil || *entry.MinecraftID != 51 {
 		t.Errorf("expected deduplicated minecraft_id remapped to 51, got %v", entry.MinecraftID)
 	}
+	mc, err := model.Find[models.MinecraftUser](ctx, 51)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mc.UUID != "069a79f4-44e9-4726-a5be-fca90e38aaf5" {
+		t.Errorf("minecraft_user 51 uuid = %q, want hyphenated UUID", mc.UUID)
+	}
 	if entry.SteamID == nil || *entry.SteamID != 60 {
 		t.Errorf("expected steam_id 60, got %v", entry.SteamID)
 	}

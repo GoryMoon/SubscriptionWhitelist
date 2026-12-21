@@ -39,7 +39,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [x] Write `docs/API_COMPATIBILITY.md` documenting exact contract for all canonical & legacy endpoints
 - [x] Implement all 17 legacy underscore endpoints + canonical slash-separated endpoints (`/minecraft/allowlist`, `/minecraft/nl`, etc.) on both `/api` and `/list`
 - [x] Sqids decode with `channels.legacy_hashid` fallback; exact 404 JSON error payloads; CORS (`*`)
-- [x] Deterministic `ORDER BY list_entries.id ASC`, always `200 OK` full payload (no `ETag`/`304`), undashed 32-char Mojang UUIDs, valid JSON arrays (`[]` when empty)
+- [x] Deterministic `ORDER BY list_entries.id ASC`, always `200 OK` full payload (no `ETag`/`304`), standard hyphenated 36-char UUIDs, valid JSON arrays (`[]` when empty)
 - [x] Traefik dual-domain middleware (`whitelist.gorymoon.se` serves `/api/*`, `/list/*`, `/health*` directly; `301` redirects web UI `GET`/`HEAD` to `sublist.gorymoon.se`) + `TRUSTED_PROXIES` IP extraction
 - [x] Redis caching with dirty-flag invalidation (`1800s` Twitch/MC/Steam, `300s` Patreon) + `singleflight` cache-stampede protection
 - [x] Redis rate limiting (`60 req/min/IP`, standard `429` response with `Retry-After`)
@@ -50,13 +50,13 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 3 — External Integrations & Auth Flows (Twitch, Steam, Patreon, Mojang)
-- [ ] Twitch OAuth2 (`/login`, `/login/authorize`, `/token`, `/logout`), scopes (`channel:read:subscriptions`, `user:read:subscriptions`, persisted in `twitch_users.scopes` for future incremental scope upgrades), session/broadcaster/admin middleware, intended-redirect handling
-- [ ] Profile account deletion (`DELETE /profile`) capturing token before cascade delete & revoking at Twitch (fixes v1 bug)
-- [ ] Twitch Helix client (`integrations/twitch`, wired into `services.Services`): `CheckUserSubscription` (fixes user token refresh bug), batched `GetBroadcasterSubscriptions` (80 IDs/call + pagination + token refresh)
-- [ ] Steam OpenID 2.0 (`/profile/steam/link`, `/handle`, `/unlink`) + `ISteamUser/GetPlayerSummaries` (`integrations/steam`, wired into `services.Services`)
-- [ ] Patreon OAuth2 (`/profile/patreon/link`, `/handle`, `/unlink`, `/campaigns` with HMAC validation), published tiers, paginated members with `py`/`f`/`t`/`min`/`max`/`to` filters (fixes retry-after-refresh bug), in `integrations/patreon` wired into Stage 2 `patreon_*` endpoints via `services.Services`
-- [ ] Mojang API client (`integrations/mojang`, wired into `services.Services`): single lookup, 10-name chunked batch lookup, `sessionserver` UUID → username lookup (replaces retired `/names` endpoint)
-- [ ] Tests: `httptest.Server` suites covering happy paths, 401 refresh & retry, Patreon filter combinations, Mojang chunking, Steam OpenID validation, auth/deletion flows
+- [x] Twitch OAuth2 (`/login`, `/auth/twitch/redirect`, `/auth/twitch/callback`, `/auth/logout`), scopes (`channel:read:subscriptions`, `user:read:subscriptions`, persisted in `twitch_users.scopes` for future incremental scope upgrades), session/broadcaster/admin middleware, intended-redirect handling
+- [x] Profile account deletion (`DELETE /profile`) capturing token before cascade delete & revoking at Twitch (fixes v1 bug)
+- [x] Twitch Helix client (`integrations/twitch`, backed by `github.com/nicklaw5/helix/v2`, wired into `services.Services`): `CheckUserSubscription` (fixes user token refresh bug), batched `GetBroadcasterSubscriptions` (100 IDs/call + token refresh)
+- [x] Steam OpenID 2.0 (`/auth/steam/link`, `/auth/steam/callback`, `/auth/steam/unlink`) via `github.com/yohcop/openid-go` with cache-backed `NonceStore` + `ISteamUser/GetPlayerSummaries` (`integrations/steam`, wired into `services.Services`)
+- [x] Patreon OAuth2 (`/auth/patreon/link`, `/auth/patreon/callback`, `/auth/patreon/unlink`, `/profile/patreon/campaigns` verified server-side against `ListCampaigns`) via `golang.org/x/oauth2`, published tiers, paginated members with `py`/`f`/`t`/`min`/`max`/`to` filters (fixes retry-after-refresh bug), in `integrations/patreon` wired into Stage 2 `patreon_*` endpoints via `services.Services`
+- [x] Mojang API client (`integrations/mojang`, wired into `services.Services`): single lookup, 10-name chunked batch lookup, `sessionserver` UUID → username lookup (replaces retired `/names` endpoint)
+- [x] Tests: `httptest.Server` suites covering happy paths, 401 refresh & retry, Patreon filter combinations, Mojang chunking, Steam OpenID XRDS + nonce replay rejection, auth/deletion flows
 
 ---
 
@@ -73,7 +73,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [ ] Install & configure shadcn-vue / Reka UI primitives + dark/light mode toggle + Lucide icons + Laravel Echo (`@laravel/echo-vue` / `pusher-js`)
 - [ ] Shared app layout (Sublist branding, Twitch purple accent, responsive nav, toasts, zero AI slop)
 - [ ] Public pages: Home (`/`), Login (`/login`), About (`/about` with Go `-ldflags` version/commit), Privacy & ToS (`/privacy-tos` with obfuscated contact email)
-- [ ] Core authenticated pages: Dashboard (`/dashboard`), Profile (`/profile`, Steam & Patreon link/unlink, campaign selector, Danger Zone account deletion modal)
+- [ ] Core authenticated pages: Dashboard (`/dashboard`), Profile (`/profile`, Steam & Patreon link/unlink, campaign selector, persistent banner when Patreon is linked without a selected campaign with link to `/profile/patreon/campaigns`, Danger Zone account deletion modal)
 - [ ] Tests: Inertia route & auth tests, `vue-tsc`, `vp check`, `vp build`
 
 ---
@@ -87,7 +87,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 
 ## Stage 7 — Manage Workspace (`/manage/{sqid}`), Links, Live Stats & UX Additions
 - [ ] Legacy `/broadcaster` & `/broadcaster/{links|list|stats}` redirects to `/manage/{sqid}/*`
-- [ ] Admin viewing banner (`Viewing @Streamer as Admin`) + broken-token / sync-health reconnect banner
+- [ ] Admin viewing banner (`Viewing @Streamer as Admin`) + broken-token / sync-health reconnect banner + Patreon linked without selected campaign banner (linking to `/profile/patreon/campaigns`)
 - [ ] Settings (`/manage/{sqid}`): enable toggle, tier checkboxes, auto-sync cadence, Prime-sub grace period selector, copyable invite link
 - [ ] Links (`/manage/{sqid}/links`): tabbed copyable URLs (canonical slash Sqid URLs + collapsible legacy note), interactive Patreon query builder, live response preview box, SMTP Contact form (custom `mail.Transport`, verified with Mailpit)
 - [ ] Userlist (`/manage/{sqid}/list`): stat cards, `@tanstack/vue-table` (server-side pagination/sort/search), quick filter chips, bulk row selection, add custom usernames, **Bulk CSV Import (with preview modal) & Export**, manual Sync, Remove Invalid / Remove All modals (transactional + cache invalidation + MC cleanup), Reverb live refresh

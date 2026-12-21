@@ -50,7 +50,7 @@ This file tracks key architectural and product decisions made for the **Sublist*
   - Preserve all 17 legacy underscore paths (`minecraft_whitelist`, `json_array`, etc.) routed to the exact same Go handlers on both `/api` and `/list`.
   - Enforce deterministic **`ORDER BY list_entries.id ASC`** (PostgreSQL MVCC moves updated rows).
   - Always return **`200 OK` with full payload** (no `ETag` / `304 Not Modified`) because game-server HTTP clients vary in `304` handling.
-  - Keep **undashed 32-char Mojang UUIDs** by default.
+  - Emit **standard hyphenated 36-char UUIDs** (normalizing Mojang's raw undashed 32-char IDs on lookup and during `migrate-v1`).
   - Always serialize valid JSON arrays (`[]` when empty), fixing v1's PHP associative-array bug.
   - Wrap cache misses in `golang.org/x/sync/singleflight` to prevent cache stampedes (especially on Patreon endpoints).
 
@@ -127,3 +127,17 @@ This file tracks key architectural and product decisions made for the **Sublist*
 - **Delegated Moderator Setup Flow:** Verified Twitch moderators (`user:read:moderated_channels` / `moderation:read`) pre-configure draft channel settings and share a single approval link with the streamer for minimal-friction setup and role assignment.
 - **Twitch EventSub Webhooks:** Real-time `channel.subscribe` / `channel.subscription.end` updates alongside scheduled Helix reconciliation.
 - **Additional Platforms:** Extensible architecture for future subscription providers (Discord roles, YouTube memberships, Ko-fi, etc.).
+
+---
+
+## ADR-015: Integration Libraries & `/auth/*` Route Layout
+- **Status:** Accepted
+- **Decision:**
+  - Group authentication actions and external callbacks under `/auth/*` (`/auth/twitch/{redirect,callback}`, `/auth/logout`, `/auth/steam/{link,callback,unlink}`, `/auth/patreon/{link,callback,unlink}`), while keeping `/login` at root and `/profile/patreon/campaigns` under `/profile`. Legacy v1 paths (`/login/authorize`, `/token`, `/profile/{steam,patreon}/*`) are dropped cleanly.
+  - Wrap established Go libraries behind thin, goroutine-safe `integrations/` adapters:
+    - **Twitch:** `github.com/nicklaw5/helix/v2` for OAuth2 and Helix API (fresh per-operation client sharing a pooled `*http.Client` so concurrent calls with different user tokens stay race-free).
+    - **Steam:** `github.com/yohcop/openid-go` for OpenID 2.0 (with a Laravel `cache.Add`-backed `NonceStore` for cross-replica replay protection) + `httpclient` for `GetPlayerSummaries`. `coreos/go-oidc` is incompatible because Steam uses OpenID 2.0 rather than OIDC.
+    - **Patreon:** `golang.org/x/oauth2` for OAuth2 + direct typed JSON:API v2 decoding via `httpclient` for the 4 read-only endpoints (`identity`, `campaigns`, `tiers`, `members`). JSON:API libraries like `hashicorp/jsonapi` omit top-level `meta` pagination cursors and add friction on nullable fields.
+    - **Mojang:** Direct `httpclient` calls (3 unauthenticated JSON endpoints).
+  - **Why not `go.laravel.com/auth/social`:** In `v0.4.0`, `social` unmarshals `"scope"` into `string` (fails on Twitch's JSON array `"scope": [...]`), enforces PKCE unconditionally, and only covers initial login rather than ongoing API/refresh/revoke flows.
+  - **Dynamic callback URLs:** OAuth/OpenID callback URLs for Twitch, Patreon, and Steam are derived dynamically via `urls.Route(r, ...)` from the current request (matching `go.laravel.com/auth/social` and avoiding session/host mismatch), rather than configured via `*_REDIRECT_URI` env vars.
