@@ -31,9 +31,9 @@ Follow the native Laravel for Go package layout:
 - Run app commands: `laravel <command>` or `go run . <command>` (e.g. `go run . route:list`, `go run . migrate`, `go run . reverb:start`)
 - Vet Go: `go vet ./...`
 - Format Go: `gofmt -w .`
-- Typecheck frontend: `npm run types:check` (`vue-tsc --noEmit`)
-- Lint/format frontend: `npm run check` / `npm run check:fix` (`vp check`)
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Typecheck frontend: `pnpm run types:check` (`vue-tsc --noEmit`)
+- Lint/format frontend: `pnpm run check` / `pnpm run check:fix` (`vp check`)
+- Build frontend assets: `pnpm run build` (or `pnpm run build:ssr` for SSR)
 - Local dev infra: `docker compose -f docker/docker-compose.dev.yml up -d`
 
 ## Multi-Stage Workflow Rules

@@ -39,8 +39,8 @@ Put reusable components in `resources/js/components/`, layouts in `resources/js/
 ## Verification Commands
 
 ```sh
-npm run types:check   # vue-tsc --noEmit
-npm run check         # Vite Plus lint/format check
-npm run build         # Production frontend build
-npm run build:ssr     # Production client + SSR build
+pnpm run types:check   # vue-tsc --noEmit
+pnpm run check         # Vite Plus lint/format check
+pnpm run build         # Production frontend build
+pnpm run build:ssr     # Production client + SSR build
 ```
