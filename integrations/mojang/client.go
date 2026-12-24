@@ -104,6 +104,9 @@ func (c *Client) ProfilesByUsernames(ctx context.Context, usernames []string) ([
 			return results, fmt.Errorf("mojang: batch lookup: %w", err)
 		}
 
+		if res.Status == http.StatusNoContent {
+			continue
+		}
 		if res.Status == http.StatusTooManyRequests {
 			return results, ErrRateLimited
 		}

@@ -31,6 +31,16 @@ func Parse(values url.Values) Filter {
 		LifetimeTotal: conv.ParseNonZeroInt(values.Get("to")),
 	}
 
+	if f.MinCents < -1 {
+		f.MinCents = -1
+	}
+	if f.MaxCents < -1 {
+		f.MaxCents = -1
+	}
+	if f.MinCents == -1 && f.MaxCents == -1 {
+		f.LifetimeTotal = false
+	}
+
 	if f.TierID != "" {
 		f.MinCents = -1
 		f.MaxCents = -1

@@ -17,7 +17,8 @@ import (
 // SyncMinecraftName resolves a single list entry's Minecraft username via
 // Mojang, upserting and linking minecraft_users (or unlinking and cleaning up
 // orphans on 404). It releases for 1 minute on Mojang 429, marks the channel
-// dirty, and broadcasts MCUserSyncDone for subscriber entries.
+// dirty, and broadcasts MCUserSyncDone to the subscriber (when linked) and
+// the owning channel.
 type SyncMinecraftName struct {
 	EntryID int64
 }
@@ -48,7 +49,7 @@ func (j SyncMinecraftName) Handle(ctx context.Context) error {
 		return err
 	}
 
-	if res.UserID == nil || res.UserSqid == "" {
+	if res.UserSqid == "" && res.ChannelSqid == "" {
 		return nil
 	}
 

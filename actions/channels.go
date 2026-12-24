@@ -6,11 +6,18 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/model"
 
 	"app/models"
 	"app/services"
+)
+
+const (
+	publicChannelIDCacheTTL = 5 * time.Minute
+	publicChannelIDMissTTL  = 30 * time.Second
 )
 
 func FindChannelByPublicID(ctx context.Context, publicID string) (*models.Channel, error) {
@@ -34,6 +41,35 @@ func FindChannelByPublicID(ctx context.Context, publicID string) (*models.Channe
 	}
 
 	return &ch, nil
+}
+
+// ResolvePublicChannelID resolves a public channel Sqid or legacy Hashid to its
+// numeric ID, caching positive lookups for 5 minutes and misses for 30 seconds
+// to avoid DB hits during 429 floods.
+func ResolvePublicChannelID(ctx context.Context, publicID string) (int64, error) {
+	if publicID == "" {
+		return 0, sql.ErrNoRows
+	}
+
+	key := "channel:pubid:" + publicID
+	if id, ok, err := cache.Get[int64](ctx, key); err == nil && ok {
+		if id <= 0 {
+			return 0, sql.ErrNoRows
+		}
+		return id, nil
+	}
+
+	ch, err := FindChannelByPublicID(ctx, publicID)
+	if errors.Is(err, sql.ErrNoRows) {
+		_ = cache.Put(ctx, key, int64(0), publicChannelIDMissTTL)
+		return 0, err
+	}
+	if err != nil {
+		return 0, err
+	}
+
+	_ = cache.Put(ctx, key, ch.ID, publicChannelIDCacheTTL)
+	return ch.ID, nil
 }
 
 // ResolveChannelIdentifier finds a channel by Sqid, legacy Hashid, numeric ID,

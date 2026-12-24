@@ -34,7 +34,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Logout(r); err != nil {
+	if err := auth.LogoutCurrentDevice(r); err != nil {
 		return web.Fail(err)
 	}
 

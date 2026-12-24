@@ -41,22 +41,23 @@ func Link(r *web.Request) *web.Response {
 
 func Handle(r *web.Request) *web.Response {
 	query := r.URL.Query()
+	expectedState, ok := r.Session().Pull[string](patreonStateKey)
+	gotState := query.Get("state")
+	if !ok || expectedState == "" ||
+		subtle.ConstantTimeCompare([]byte(expectedState), []byte(gotState)) != 1 {
+		return web.RedirectRoute("profile").With("error", "Invalid session, try linking Patreon again")
+	}
+
 	if oauthErr := query.Get("error"); oauthErr != "" {
-		msg := query.Get("error_description")
+		msg := "Patreon authorization failed"
 		if oauthErr == "access_denied" {
 			msg = "Patreon authorization canceled"
-		}
-		if msg == "" {
-			msg = "Patreon authorization failed"
 		}
 		return web.RedirectRoute("profile").With("error", msg)
 	}
 
-	expectedState, ok := r.Session().Pull[string](patreonStateKey)
-	gotState := query.Get("state")
 	code := query.Get("code")
-	if !ok || expectedState == "" || code == "" ||
-		subtle.ConstantTimeCompare([]byte(expectedState), []byte(gotState)) != 1 {
+	if code == "" {
 		return web.RedirectRoute("profile").With("error", "Invalid session, try linking Patreon again")
 	}
 
@@ -79,8 +80,19 @@ func Handle(r *web.Request) *web.Response {
 	}
 
 	user := models.CurrentUser(r)
-	patreonUser, switchedAccount, err := upsertPatreonUser(r, user, identity.ID, tok)
-	if err != nil {
+	var patreonUser *models.PatreonUser
+	if err := db.Transaction(r, func(tx context.Context) error {
+		var switchedAccount bool
+		var err error
+		patreonUser, switchedAccount, err = upsertPatreonUser(tx, user, identity.ID, tok)
+		if err != nil {
+			return err
+		}
+		if switchedAccount {
+			return actions.MarkOwnedChannelDirty(tx, user.ID)
+		}
+		return nil
+	}); err != nil {
 		return web.Fail(err)
 	}
 
@@ -92,11 +104,6 @@ func Handle(r *web.Request) *web.Response {
 
 	switch {
 	case len(campaigns) > 1:
-		if switchedAccount {
-			if err := actions.MarkOwnedChannelDirty(r, user.ID); err != nil {
-				return web.Fail(err)
-			}
-		}
 		return web.RedirectRoute("patreon.campaigns.view")
 	case len(campaigns) == 1:
 		if err := saveCampaignSelection(r, user.ID, patreonUser, campaigns[0]); err != nil {
@@ -105,18 +112,16 @@ func Handle(r *web.Request) *web.Response {
 		return web.RedirectRoute("profile").With("status", "Patreon account linked")
 	default:
 		if patreonUser.CampaignID != nil || patreonUser.Vanity != nil || patreonUser.URL != nil {
-			if err := model.Update(r, patreonUser, db.Values{
-				"campaign_id": nil,
-				"vanity":      nil,
-				"url":         nil,
+			if err := db.Transaction(r, func(tx context.Context) error {
+				if err := model.Update(tx, patreonUser, db.Values{
+					"campaign_id": nil,
+					"vanity":      nil,
+					"url":         nil,
+				}); err != nil {
+					return err
+				}
+				return actions.MarkOwnedChannelDirty(tx, user.ID)
 			}); err != nil {
-				return web.Fail(err)
-			}
-			if err := actions.MarkOwnedChannelDirty(r, user.ID); err != nil {
-				return web.Fail(err)
-			}
-		} else if switchedAccount {
-			if err := actions.MarkOwnedChannelDirty(r, user.ID); err != nil {
 				return web.Fail(err)
 			}
 		}
@@ -188,8 +193,8 @@ func (f *selectCampaignInput) Rules() validation.Rules {
 	)
 }
 
-func upsertPatreonUser(r *web.Request, user *models.TwitchUser, patreonID string, tok *patreonapi.TokenResponse) (*models.PatreonUser, bool, error) {
-	if err := model.Load(r, user, "patreon"); err != nil {
+func upsertPatreonUser(ctx context.Context, user *models.TwitchUser, patreonID string, tok *patreonapi.TokenResponse) (*models.PatreonUser, bool, error) {
+	if err := model.Load(ctx, user, "patreon"); err != nil {
 		return nil, false, err
 	}
 
@@ -204,7 +209,7 @@ func upsertPatreonUser(r *web.Request, user *models.TwitchUser, patreonID string
 		if tok.RefreshToken != "" {
 			record.RefreshToken = new(crypt.NewEncrypted(tok.RefreshToken))
 		}
-		if err := model.Create(r, &record); err != nil {
+		if err := model.Create(ctx, &record); err != nil {
 			return nil, false, err
 		}
 		return &record, false, nil
@@ -219,13 +224,15 @@ func upsertPatreonUser(r *web.Request, user *models.TwitchUser, patreonID string
 	}
 	if tok.RefreshToken != "" {
 		values["refresh_token"] = tok.RefreshToken
+	} else if switchedAccount {
+		values["refresh_token"] = nil
 	}
 	if switchedAccount {
 		values["campaign_id"] = nil
 		values["vanity"] = nil
 		values["url"] = nil
 	}
-	if err := model.Update(r, user.Patreon, values); err != nil {
+	if err := model.Update(ctx, user.Patreon, values); err != nil {
 		return nil, false, err
 	}
 	return user.Patreon, switchedAccount, nil
@@ -257,14 +264,16 @@ func loadUserCampaigns(r *web.Request) (*models.TwitchUser, []patreonapi.Campaig
 }
 
 func saveCampaignSelection(r *web.Request, userID int64, patreonUser *models.PatreonUser, campaign patreonapi.Campaign) error {
-	if err := model.Update(r, patreonUser, db.Values{
-		"campaign_id": campaign.ID,
-		"vanity":      nullableString(campaign.Vanity),
-		"url":         nullableString(campaign.URL),
-	}); err != nil {
-		return err
-	}
-	return actions.MarkOwnedChannelDirty(r, userID)
+	return db.Transaction(r, func(tx context.Context) error {
+		if err := model.Update(tx, patreonUser, db.Values{
+			"campaign_id": campaign.ID,
+			"vanity":      nullableString(campaign.Vanity),
+			"url":         nullableString(campaign.URL),
+		}); err != nil {
+			return err
+		}
+		return actions.MarkOwnedChannelDirty(tx, userID)
+	})
 }
 
 func nullableString(s string) *string {

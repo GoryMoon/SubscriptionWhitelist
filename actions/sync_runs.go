@@ -88,7 +88,7 @@ func EnsureChannelSyncRun(ctx context.Context, channelID, syncRunID int64, attem
 				return nil
 			}
 		} else {
-			active, err := HasActiveChannelSyncRun(lockCtx, channelID, staleAfter)
+			active, err := hasActiveChannelSyncRun(lockCtx, channelID, staleAfter)
 			if err != nil {
 				return err
 			}
@@ -165,24 +165,6 @@ func FinishSyncRun(ctx context.Context, runID int64, status models.SyncStatus, r
 	return &run, nil
 }
 
-// HasActiveChannelSyncRun reports whether channelID already has a running
-// sync_channel run started within staleAfter, preventing duplicate concurrent
-// syncs while allowing crashed/stale runs to be replaced.
-func HasActiveChannelSyncRun(ctx context.Context, channelID int64, staleAfter time.Duration) (bool, error) {
-	cutoff := date.Now(ctx).UTC().Add(-staleAfter)
-	count, err := model.Query[models.SyncRun]().
-		WhereEq("job_type", "sync_channel").
-		WhereEq("channel_id", channelID).
-		WhereEq("status", models.SyncStatusRunning).
-		Where("started_at", ">=", cutoff).
-		Count(ctx)
-	if err != nil {
-		return false, err
-	}
-
-	return count > 0, nil
-}
-
 // LatestActiveSyncRunID returns the newest running sync_runs ID matching
 // jobType and channelID (nil matches global runs where channel_id IS NULL), or
 // 0 when none exists. Job Failed hooks use this when j.SyncRunID is 0.
@@ -206,6 +188,24 @@ func LatestActiveSyncRunID(ctx context.Context, jobType string, channelID *int64
 	}
 
 	return run.ID, nil
+}
+
+// hasActiveChannelSyncRun reports whether channelID already has a running
+// sync_channel run started within staleAfter, preventing duplicate concurrent
+// syncs while allowing crashed/stale runs to be replaced.
+func hasActiveChannelSyncRun(ctx context.Context, channelID int64, staleAfter time.Duration) (bool, error) {
+	cutoff := date.Now(ctx).UTC().Add(-staleAfter)
+	count, err := model.Query[models.SyncRun]().
+		WhereEq("job_type", "sync_channel").
+		WhereEq("channel_id", channelID).
+		WhereEq("status", models.SyncStatusRunning).
+		Where("started_at", ">=", cutoff).
+		Count(ctx)
+	if err != nil {
+		return false, err
+	}
+
+	return count > 0, nil
 }
 
 // broadcastAdminSyncRun emits AdminSyncRunUpdated on a best-effort basis so a

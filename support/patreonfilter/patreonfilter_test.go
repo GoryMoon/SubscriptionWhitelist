@@ -63,3 +63,19 @@ func TestZeroAndInvalidNumbersFallbackCleanly(t *testing.T) {
 		t.Fatalf("unexpected fallback values: %+v", f)
 	}
 }
+
+func TestNegativeBoundsClampAndShareDefaultCacheKey(t *testing.T) {
+	empty := Parse(url.Values{})
+	neg := Parse(url.Values{
+		"min": {"-99"},
+		"max": {"-5"},
+		"to":  {"1"},
+	})
+
+	if neg.MinCents != -1 || neg.MaxCents != -1 || neg.LifetimeTotal {
+		t.Fatalf("expected negative min/max clamped and lifetime cleared, got %+v", neg)
+	}
+	if neg.CacheKey() != empty.CacheKey() {
+		t.Errorf("cache key mismatch: got %q, want %q", neg.CacheKey(), empty.CacheKey())
+	}
+}

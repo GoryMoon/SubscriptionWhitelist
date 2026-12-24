@@ -8,9 +8,9 @@ import (
 	"app/handlers/publiclists"
 )
 
-// RegisterPublicListRoutes mounts all 17 canonical slash-separated endpoints and
+// registerPublicListRoutes mounts all 17 canonical slash-separated endpoints and
 // all legacy underscore aliases under the given router prefix (/api or /list).
-func RegisterPublicListRoutes(route *routing.Router) {
+func registerPublicListRoutes(route *routing.Router) {
 	throttle := middleware.ThrottlePerMinute(60).WithBucket("public-lists")
 	group := route.Prefix("/{id}")
 

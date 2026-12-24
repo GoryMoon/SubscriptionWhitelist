@@ -42,22 +42,23 @@ func Authorize(r *web.Request) *web.Response {
 
 func TokenCallback(r *web.Request) *web.Response {
 	query := r.URL.Query()
+	expectedState, ok := r.Session().Pull[string](twitchStateKey)
+	gotState := query.Get("state")
+	if !ok || expectedState == "" ||
+		subtle.ConstantTimeCompare([]byte(expectedState), []byte(gotState)) != 1 {
+		return web.RedirectRoute("login").With("error", "Invalid session, try refreshing before retrying")
+	}
+
 	if oauthErr := query.Get("error"); oauthErr != "" {
-		msg := query.Get("error_description")
+		msg := "Twitch authorization failed"
 		if oauthErr == "access_denied" {
 			msg = "Authorization canceled"
-		}
-		if msg == "" {
-			msg = "Twitch authorization failed"
 		}
 		return web.RedirectRoute("login").With("error", msg)
 	}
 
-	expectedState, ok := r.Session().Pull[string](twitchStateKey)
-	gotState := query.Get("state")
 	code := query.Get("code")
-	if !ok || expectedState == "" || code == "" ||
-		subtle.ConstantTimeCompare([]byte(expectedState), []byte(gotState)) != 1 {
+	if code == "" {
 		return web.RedirectRoute("login").With("error", "Invalid session, try refreshing before retrying")
 	}
 

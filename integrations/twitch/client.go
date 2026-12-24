@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/nicklaw5/helix/v2"
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"golang.org/x/sync/singleflight"
 
 	"app/models"
 )
@@ -48,6 +50,7 @@ type Client struct {
 	helixBaseURL string
 	httpClient   *http.Client
 	persistToken func(ctx context.Context, user *models.TwitchUser, tok *TokenResponse) error
+	refreshGroup singleflight.Group
 }
 
 type TokenResponse struct {
@@ -162,12 +165,12 @@ func (c *Client) RefreshToken(ctx context.Context, refreshToken string) (*TokenR
 
 	hc, err := c.newHelixClient(ctx, "", "")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrTokenRefreshFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrTokenRefreshFailed, err)
 	}
 
 	resp, err := hc.RefreshUserAccessToken(refreshToken)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrTokenRefreshFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrTokenRefreshFailed, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("%w: HTTP %d: %s", ErrTokenRefreshFailed, resp.StatusCode, resp.ErrorMessage)
@@ -258,17 +261,59 @@ func (c *Client) newHelixClient(ctx context.Context, accessToken, redirectURI st
 	})
 }
 
+type refreshResult struct {
+	tok    *TokenResponse
+	leader *models.TwitchUser
+}
+
 func (c *Client) refreshUserToken(ctx context.Context, user *models.TwitchUser) error {
 	if user == nil || user.RefreshToken == nil || strings.TrimSpace(user.RefreshToken.Value) == "" {
 		return ErrMissingRefreshToken
 	}
 
-	tok, err := c.RefreshToken(ctx, user.RefreshToken.Value)
+	doRefresh := func(workCtx context.Context) (*TokenResponse, error) {
+		tok, err := c.RefreshToken(workCtx, user.RefreshToken.Value)
+		if err != nil {
+			return nil, err
+		}
+
+		if err := c.persistToken(workCtx, user, tok); err != nil {
+			return nil, err
+		}
+
+		return tok, nil
+	}
+
+	if user.ID == 0 {
+		_, err := doRefresh(ctx)
+		return err
+	}
+
+	key := fmt.Sprintf("twitch:%d", user.ID)
+	v, err, shared := c.refreshGroup.Do(key, func() (any, error) {
+		workCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+
+		tok, err := doRefresh(workCtx)
+		if err != nil {
+			return nil, err
+		}
+		return &refreshResult{tok: tok, leader: user}, nil
+	})
 	if err != nil {
 		return err
 	}
 
-	return c.persistToken(ctx, user, tok)
+	if shared {
+		if res, ok := v.(*refreshResult); ok && res != nil && res.tok != nil && res.leader != user {
+			user.AccessToken = new(crypt.NewEncrypted(res.tok.AccessToken))
+			if res.tok.RefreshToken != "" {
+				user.RefreshToken = new(crypt.NewEncrypted(res.tok.RefreshToken))
+			}
+		}
+	}
+
+	return nil
 }
 
 func persistTwitchToken(ctx context.Context, user *models.TwitchUser, tok *TokenResponse) error {

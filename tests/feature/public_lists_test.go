@@ -409,6 +409,16 @@ func TestPublicListRateLimiting(t *testing.T) {
 
 	// Another IP is unaffected.
 	client.WithIP("203.0.113.43").Get("/api/" + sqid + "/csv").AssertOK()
+
+	// Legacy /list/* prefix also returns JSON on 429.
+	listIP := client.WithIP("203.0.113.44")
+	for range 60 {
+		listIP.Get("/list/" + sqid + "/csv").AssertOK()
+	}
+	list429 := listIP.Get("/list/" + sqid + "/csv").AssertTooManyRequests()
+	if ct := list429.Header.Get("Content-Type"); ct == "" || (ct != "application/json" && ct != "application/json; charset=UTF-8") {
+		t.Errorf("GET /list/%s/csv 429 Content-Type = %q, want JSON", sqid, ct)
+	}
 }
 
 func TestPublicListCORSPreflightOnBothPrefixes(t *testing.T) {

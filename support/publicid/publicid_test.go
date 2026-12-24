@@ -1,7 +1,13 @@
 package publicid_test
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
+	"math"
+	"math/rand/v2"
 	"testing"
+
+	"github.com/sqids/sqids-go"
 
 	"app/support/publicid"
 )
@@ -93,5 +99,34 @@ func TestSqidsMinLengthClamping(t *testing.T) {
 	}
 	if len(tok) < 6 {
 		t.Errorf("expected clamped min length >= 6, got %q (%d)", tok, len(tok))
+	}
+}
+
+func TestSqidsRejectsOverflowAboveMaxInt64(t *testing.T) {
+	coder, err := publicid.New("", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Mirror publicid's channel alphabet derivation to encode uint64 > math.MaxInt64.
+	sum := sha256.Sum256([]byte("sublist:channel:" + publicid.DefaultAlphabet))
+	rng := rand.New(rand.NewPCG(binary.LittleEndian.Uint64(sum[0:8]), binary.LittleEndian.Uint64(sum[8:16])))
+	runes := []rune(publicid.DefaultAlphabet)
+	for i := len(runes) - 1; i > 0; i-- {
+		j := rng.IntN(i + 1)
+		runes[i], runes[j] = runes[j], runes[i]
+	}
+
+	raw, err := sqids.New(sqids.Options{Alphabet: string(runes), MinLength: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	overflowTok, err := raw.Encode([]uint64{math.MaxInt64 + 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := coder.DecodeChannel(overflowTok); ok {
+		t.Fatalf("DecodeChannel(%q) accepted uint64 > math.MaxInt64", overflowTok)
 	}
 }

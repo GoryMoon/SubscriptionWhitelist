@@ -11,13 +11,26 @@ import (
 
 var ErrInvalidSerializedString = errors.New("legacyv1: invalid PHP serialized string")
 
-// DecryptSerializedString decrypts a Laravel PHP v1 encrypt() payload (AES-256-CBC + HMAC-SHA256 + PHP serialize).
-func DecryptSerializedString(legacyAppKey, payload string) (string, bool, error) {
+// NewDecrypter constructs a Laravel PHP v1 AES-256-CBC encrypter for batch decryption.
+func NewDecrypter(legacyAppKey string) (*crypt.Encrypter, error) {
 	enc, err := crypt.New(legacyAppKey, crypt.AES256CBC)
 	if err != nil {
-		return "", false, fmt.Errorf("legacyv1: build encrypter: %w", err)
+		return nil, fmt.Errorf("legacyv1: build encrypter: %w", err)
 	}
+	return enc, nil
+}
 
+// DecryptSerializedString decrypts a Laravel PHP v1 encrypt() payload (AES-256-CBC + HMAC-SHA256 + PHP serialize).
+func DecryptSerializedString(legacyAppKey, payload string) (string, bool, error) {
+	enc, err := NewDecrypter(legacyAppKey)
+	if err != nil {
+		return "", false, err
+	}
+	return DecryptSerializedStringWith(enc, payload)
+}
+
+// DecryptSerializedStringWith decrypts a Laravel PHP v1 encrypt() payload using a pre-built encrypter.
+func DecryptSerializedStringWith(enc *crypt.Encrypter, payload string) (string, bool, error) {
 	raw, err := enc.DecryptString(payload)
 	if err != nil {
 		return "", false, err

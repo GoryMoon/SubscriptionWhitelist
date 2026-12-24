@@ -193,49 +193,6 @@ func SyncChannelChunk(ctx context.Context, channelID int64, entryIDs []int64, sy
 	}, nil
 }
 
-// syncChannelBatch checks one Helix batch of subscriber UIDs and applies the
-// resulting subscription state changes to each entry in batch.
-func syncChannelBatch(ctx context.Context, ch *models.Channel, batch []models.ListEntry, now time.Time) (processed, changed int, err error) {
-	userIDs := make([]string, 0, len(batch))
-	for _, entry := range batch {
-		if entry.User != nil && entry.User.UID != "" {
-			userIDs = append(userIDs, entry.User.UID)
-		}
-	}
-
-	var subs map[string]bool
-	if len(userIDs) > 0 {
-		subs, err = services.From(ctx).Twitch.CheckChannelSubscriptions(ctx, ch, userIDs)
-		if err != nil {
-			return 0, 0, err
-		}
-	}
-
-	for i := range batch {
-		entry := &batch[i]
-		if entry.User == nil {
-			continue
-		}
-
-		// The channel owner is always valid on their own list.
-		subbed := subs[entry.User.UID]
-		if ch.OwnerUserID != nil && entry.UserID != nil && *entry.UserID == *ch.OwnerUserID {
-			subbed = true
-		}
-
-		entryChanged, err := applySubscriptionState(ctx, entry, subbed, now)
-		if err != nil {
-			return processed, changed, err
-		}
-		processed++
-		if entryChanged {
-			changed++
-		}
-	}
-
-	return processed, changed, nil
-}
-
 // RecordChannelSyncFailure stores last_sync_error on the channel (and flips
 // token_valid=false when markTokenInvalid is true), finishes syncRunID as
 // failed, and returns the SubSyncDone payload for the caller to broadcast.
@@ -351,6 +308,49 @@ func SyncUserSubscriptions(ctx context.Context, userID, channelID int64) (SyncUs
 	}
 
 	return res, nil
+}
+
+// syncChannelBatch checks one Helix batch of subscriber UIDs and applies the
+// resulting subscription state changes to each entry in batch.
+func syncChannelBatch(ctx context.Context, ch *models.Channel, batch []models.ListEntry, now time.Time) (processed, changed int, err error) {
+	userIDs := make([]string, 0, len(batch))
+	for _, entry := range batch {
+		if entry.User != nil && entry.User.UID != "" {
+			userIDs = append(userIDs, entry.User.UID)
+		}
+	}
+
+	var subs map[string]bool
+	if len(userIDs) > 0 {
+		subs, err = services.From(ctx).Twitch.CheckChannelSubscriptions(ctx, ch, userIDs)
+		if err != nil {
+			return 0, 0, err
+		}
+	}
+
+	for i := range batch {
+		entry := &batch[i]
+		if entry.User == nil {
+			continue
+		}
+
+		// The channel owner is always valid on their own list.
+		subbed := subs[entry.User.UID]
+		if ch.OwnerUserID != nil && entry.UserID != nil && *entry.UserID == *ch.OwnerUserID {
+			subbed = true
+		}
+
+		entryChanged, err := applySubscriptionState(ctx, entry, subbed, now)
+		if err != nil {
+			return processed, changed, err
+		}
+		processed++
+		if entryChanged {
+			changed++
+		}
+	}
+
+	return processed, changed, nil
 }
 
 // applySubscriptionState updates valid/invalidated_at while preserving an

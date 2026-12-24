@@ -34,6 +34,10 @@ func (RequireBroadcaster) Handle(r *web.Request, next web.Next) *web.Response {
 type RequireAdmin struct{}
 
 func (RequireAdmin) Handle(r *web.Request, next web.Next) *web.Response {
+	if models.CurrentUser(r) == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+
 	if err := auth.Authorize(r, ViewAdminDashboard()); err != nil {
 		return web.Fail(err)
 	}

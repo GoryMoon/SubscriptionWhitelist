@@ -49,14 +49,25 @@ func (*AdminRevoke) Run(ctx context.Context, c *console.Console) error {
 
 func setUserGlobalRole(ctx context.Context, c *console.Console, identifier string, role models.GlobalRole) error {
 	target := strings.TrimSpace(identifier)
-	user, err := model.Query[models.TwitchUser]().
-		WhereEq("name", strings.ToLower(target)).
-		OrWhereEq("uid", target).
-		First(ctx)
-	if err != nil {
-		return fmt.Errorf("twitch user %q not found: %w", target, err)
+	if target == "" {
+		return fmt.Errorf("twitch user identifier must not be empty")
 	}
 
+	users, err := model.Query[models.TwitchUser]().
+		WhereEq("name", strings.ToLower(target)).
+		OrWhereEq("uid", target).
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		return fmt.Errorf("twitch user %q not found", target)
+	}
+	if len(users) > 1 {
+		return fmt.Errorf("twitch user %q is ambiguous (%d matches); pass the numeric Twitch UID instead", target, len(users))
+	}
+
+	user := users[0]
 	if err := model.Update(ctx, &user, db.Values{"role": role}); err != nil {
 		return fmt.Errorf("update role for %q: %w", user.Name, err)
 	}

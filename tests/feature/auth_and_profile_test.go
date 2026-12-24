@@ -129,8 +129,18 @@ func TestTwitchOAuthIntendedRedirectAndErrors(t *testing.T) {
 	// Guest visiting /profile gets redirected to /login and intended URL is remembered.
 	client.Get("/profile").AssertRedirect("/login")
 
-	// access_denied error redirects back to /login cleanly.
-	client.Get("/auth/twitch/callback?error=access_denied").AssertRedirect("/login")
+	// access_denied error without valid state redirects with session error (never reflects forged error_description).
+	client.Get("/auth/twitch/callback?error=access_denied&error_description=Forged+Phishing+Text").
+		AssertRedirect("/login").
+		AssertSessionHas("error", "Invalid session, try refreshing before retrying")
+
+	// Valid state with unknown error code maps to generic message without reflecting error_description.
+	errAuthRes := client.Get("/auth/twitch/redirect").AssertStatus(http.StatusFound)
+	errLoc, _ := url.Parse(errAuthRes.Header.Get("Location"))
+	errState := errLoc.Query().Get("state")
+	client.Get("/auth/twitch/callback?error=server_error&error_description=Forged+Phishing+Text&state="+url.QueryEscape(errState)).
+		AssertRedirect("/login").
+		AssertSessionHas("error", "Twitch authorization failed")
 
 	// Invalid state / missing code fail safely.
 	client.Get("/auth/twitch/callback?code=abc&state=wrong-state").AssertRedirect("/login")

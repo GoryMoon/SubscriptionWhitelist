@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yohcop/openid-go"
@@ -24,6 +25,8 @@ const (
 	nonceTimestampLayout     = "2006-01-02T15:04:05Z"
 	nonceMaxAge              = 15 * time.Minute
 	nonceMaxSkew             = 5 * time.Minute
+	discoveryCacheTTL        = 24 * time.Hour
+	discoveryCacheMaxEntries = 1024
 )
 
 var (
@@ -36,6 +39,7 @@ var (
 type Config struct {
 	APIKey            string
 	OpenIDProviderURL string
+	OpenIDEndpointURL string
 	APIBaseURL        string
 	ClaimedIDPattern  *regexp.Regexp
 	HTTP              *httpclient.Client
@@ -47,6 +51,7 @@ type Config struct {
 type Client struct {
 	apiKey            string
 	openIDProviderURL string
+	openIDEndpointURL string
 	apiBaseURL        string
 	claimedIDPattern  *regexp.Regexp
 	http              *httpclient.Client
@@ -73,16 +78,20 @@ func NewClient(cfg Config) *Client {
 	}
 	discoveryCache := cfg.DiscoveryCache
 	if discoveryCache == nil {
-		discoveryCache = openid.NewSimpleDiscoveryCache()
+		discoveryCache = newBoundedDiscoveryCache(discoveryCacheTTL, discoveryCacheMaxEntries)
 	}
 	claimedPattern := cfg.ClaimedIDPattern
 	if claimedPattern == nil {
 		claimedPattern = defaultClaimedIDPattern
 	}
 
+	providerURL := cmp.Or(strings.TrimRight(cfg.OpenIDProviderURL, "/"), defaultOpenIDProviderURL)
+	endpointURL := cmp.Or(strings.TrimSpace(cfg.OpenIDEndpointURL), providerURL+"/login")
+
 	return &Client{
 		apiKey:            strings.TrimSpace(cfg.APIKey),
-		openIDProviderURL: cmp.Or(strings.TrimRight(cfg.OpenIDProviderURL, "/"), defaultOpenIDProviderURL),
+		openIDProviderURL: providerURL,
+		openIDEndpointURL: endpointURL,
 		apiBaseURL:        cmp.Or(strings.TrimRight(cfg.APIBaseURL, "/"), defaultAPIBaseURL),
 		claimedIDPattern:  claimedPattern,
 		http:              httpClient,
@@ -108,8 +117,20 @@ func (c *Client) ValidateCallback(ctx context.Context, fullURL, expectedReturnTo
 		return "", fmt.Errorf("%w: invalid callback url", ErrInvalidOpenID)
 	}
 
-	if expectedReturnTo != "" && parsed.Query().Get("openid.return_to") != expectedReturnTo {
+	q := parsed.Query()
+	if expectedReturnTo != "" && q.Get("openid.return_to") != expectedReturnTo {
 		return "", fmt.Errorf("%w: return_to mismatch", ErrInvalidOpenID)
+	}
+	// Validate mode, op_endpoint, and claimed_id before invoking Verify so openid-go
+	// never fetches attacker-supplied discovery URLs.
+	if q.Get("openid.mode") != "id_res" {
+		return "", fmt.Errorf("%w: unexpected openid.mode %q", ErrInvalidOpenID, q.Get("openid.mode"))
+	}
+	if q.Get("openid.op_endpoint") != c.openIDEndpointURL {
+		return "", fmt.Errorf("%w: unexpected op_endpoint %q", ErrInvalidOpenID, q.Get("openid.op_endpoint"))
+	}
+	if !c.claimedIDPattern.MatchString(q.Get("openid.claimed_id")) {
+		return "", fmt.Errorf("%w: unexpected claimed id %q", ErrInvalidOpenID, q.Get("openid.claimed_id"))
 	}
 
 	nonceStore := c.nonceStore
@@ -119,7 +140,7 @@ func (c *Client) ValidateCallback(ctx context.Context, fullURL, expectedReturnTo
 
 	claimedID, err := c.openidConsumer.Verify(fullURL, c.discoveryCache, nonceStore)
 	if err != nil {
-		return "", fmt.Errorf("%w: %v", ErrInvalidOpenID, err)
+		return "", fmt.Errorf("%w: %w", ErrInvalidOpenID, err)
 	}
 
 	matches := c.claimedIDPattern.FindStringSubmatch(claimedID)
@@ -131,12 +152,17 @@ func (c *Client) ValidateCallback(ctx context.Context, fullURL, expectedReturnTo
 }
 
 func (c *Client) PlayerSummary(ctx context.Context, steamID string) (*PlayerSummary, error) {
+	trimmed := strings.TrimSpace(steamID)
+	if trimmed == "" {
+		return nil, ErrProfileNotFound
+	}
+
 	endpoint := c.apiBaseURL + "/ISteamUser/GetPlayerSummaries/v0002/"
 	res, err := c.http.
 		AcceptJSON().
 		Query(url.Values{
 			"key":      {c.apiKey},
-			"steamids": {strings.TrimSpace(steamID)},
+			"steamids": {trimmed},
 		}).
 		Get(ctx, endpoint)
 	if err != nil {
@@ -198,4 +224,64 @@ func (s *cacheNonceStore) Accept(endpoint, nonce string) error {
 	}
 
 	return nil
+}
+
+type discoveryCacheEntry struct {
+	info      openid.DiscoveredInfo
+	expiresAt time.Time
+}
+
+// boundedDiscoveryCache prevents unbounded memory growth from openid-go's
+// default SimpleDiscoveryCache by expiring entries and capping map size.
+type boundedDiscoveryCache struct {
+	mu         sync.Mutex
+	ttl        time.Duration
+	maxEntries int
+	entries    map[string]discoveryCacheEntry
+}
+
+func newBoundedDiscoveryCache(ttl time.Duration, maxEntries int) *boundedDiscoveryCache {
+	return &boundedDiscoveryCache{
+		ttl:        ttl,
+		maxEntries: maxEntries,
+		entries:    make(map[string]discoveryCacheEntry),
+	}
+}
+
+func (c *boundedDiscoveryCache) Put(id string, info openid.DiscoveredInfo) {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if len(c.entries) >= c.maxEntries {
+		for k, v := range c.entries {
+			if !v.expiresAt.After(now) {
+				delete(c.entries, k)
+			}
+		}
+		if len(c.entries) >= c.maxEntries {
+			clear(c.entries)
+		}
+	}
+
+	c.entries[id] = discoveryCacheEntry{
+		info:      info,
+		expiresAt: now.Add(c.ttl),
+	}
+}
+
+func (c *boundedDiscoveryCache) Get(id string) openid.DiscoveredInfo {
+	now := time.Now()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	entry, ok := c.entries[id]
+	if !ok {
+		return nil
+	}
+	if !entry.expiresAt.After(now) {
+		delete(c.entries, id)
+		return nil
+	}
+	return entry.info
 }

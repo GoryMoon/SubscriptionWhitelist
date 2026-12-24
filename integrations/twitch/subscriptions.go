@@ -37,6 +37,10 @@ type BroadcasterSubscription struct {
 // CheckUserSubscription checks whether user is subscribed to broadcaster.
 // Tokens are owned and refreshed strictly against user (fixes v1 bug #4).
 func (c *Client) CheckUserSubscription(ctx context.Context, user, broadcaster *models.TwitchUser) (*UserSubscription, error) {
+	if broadcaster == nil {
+		return nil, ErrMissingChannelOwner
+	}
+
 	var sub *UserSubscription
 
 	err := c.withTokenRefresh(ctx, user, func(hc *helix.Client) (int, error) {

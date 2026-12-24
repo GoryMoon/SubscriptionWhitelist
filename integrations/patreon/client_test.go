@@ -6,7 +6,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/httpclient"
@@ -274,5 +277,90 @@ func TestFilterMembers(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestPatreonRefreshTerminalVsTransientAndSingleflight(t *testing.T) {
+	var tokenStatus atomic.Int32
+	tokenStatus.Store(http.StatusInternalServerError)
+	var refreshCalls atomic.Int32
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/oauth2/token":
+			refreshCalls.Add(1)
+			status := int(tokenStatus.Load())
+			if status == http.StatusOK {
+				time.Sleep(30 * time.Millisecond)
+				_, _ = w.Write([]byte(`{"access_token":"sf-new","refresh_token":"sf-ref-new","expires_in":3600}`))
+				return
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+		case "/api/oauth2/v2/campaigns":
+			if r.Header.Get("Authorization") != "Bearer sf-new" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[],"included":[],"meta":{"pagination":{"cursors":{"next":null}}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := newTestClient(srv.URL)
+	user := &models.PatreonUser{
+		ID:           77,
+		AccessToken:  new(crypt.NewEncrypted("old-acc")),
+		RefreshToken: new(crypt.NewEncrypted("old-ref")),
+		TokenValid:   true,
+	}
+
+	// Transient 500 must NOT mark token_valid = false.
+	if _, err := client.ListCampaigns(t.Context(), user); err == nil {
+		t.Fatal("expected error on 500 refresh")
+	}
+	if !user.TokenValid {
+		t.Fatal("transient 500 refresh must keep token_valid = true")
+	}
+
+	// Terminal 400 MUST mark token_valid = false.
+	tokenStatus.Store(http.StatusBadRequest)
+	if _, err := client.ListCampaigns(t.Context(), user); err == nil {
+		t.Fatal("expected error on 400 refresh")
+	}
+	if user.TokenValid {
+		t.Fatal("terminal 400 refresh must set token_valid = false")
+	}
+
+	// Concurrent 401s for the same user ID coalesce into a single refresh call.
+	tokenStatus.Store(http.StatusOK)
+	refreshCalls.Store(0)
+	const workers = 5
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			u := &models.PatreonUser{
+				ID:           88,
+				AccessToken:  new(crypt.NewEncrypted("stale-acc")),
+				RefreshToken: new(crypt.NewEncrypted("stale-ref")),
+				TokenValid:   true,
+			}
+			if _, err := client.ListCampaigns(t.Context(), u); err != nil {
+				t.Errorf("concurrent ListCampaigns failed: %v", err)
+			}
+			if u.AccessToken.Value != "sf-new" || u.RefreshToken.Value != "sf-ref-new" {
+				t.Errorf("waiter token not updated: acc=%q ref=%q", u.AccessToken.Value, u.RefreshToken.Value)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 coalesced refresh call, got %d", got)
 	}
 }

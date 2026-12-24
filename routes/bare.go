@@ -10,7 +10,7 @@ import (
 func Bare(route *routing.Router, cfg *config.Config) {
 	route.Get("/health/ready", health.Ready)
 
-	route.Prefix("/list").Group(func(lists *routing.Router) {
-		RegisterPublicListRoutes(lists)
+	route.Prefix("/list").JSON().Group(func(lists *routing.Router) {
+		registerPublicListRoutes(lists)
 	})
 }

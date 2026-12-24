@@ -150,6 +150,14 @@ func TestPublicListTrafficTicksCoalesceAndIncludeRateLimits(t *testing.T) {
 	}
 	ipClient.Get("/api/" + sqid1 + "/csv").AssertTooManyRequests()
 
+	client.Attempt(jobs.FlushTrafficTicks{}).AssertSucceeded()
+	broadcasts.AssertBroadcasted(func(e events.ChannelTrafficTick, _ broadcasttest.Broadcast) bool {
+		return e.ChannelSqid == sqid1 && e.RateLimited == 1
+	})
+	broadcasts.AssertBroadcasted(func(e events.AdminTrafficTick, _ broadcasttest.Broadcast) bool {
+		return e.RateLimited == 1
+	})
+
 	hourly, err := model.Query[models.RequestStatHourly]().
 		WhereEq("channel_id", ch1.ID).
 		WhereEq("endpoint_group", "general").
@@ -160,14 +168,6 @@ func TestPublicListTrafficTicksCoalesceAndIncludeRateLimits(t *testing.T) {
 	if hourly.RateLimited != 1 {
 		t.Fatalf("expected request_stats_hourly.rate_limited=1, got %d", hourly.RateLimited)
 	}
-
-	client.Attempt(jobs.FlushTrafficTicks{}).AssertSucceeded()
-	broadcasts.AssertBroadcasted(func(e events.ChannelTrafficTick, _ broadcasttest.Broadcast) bool {
-		return e.ChannelSqid == sqid1 && e.RateLimited == 1
-	})
-	broadcasts.AssertBroadcasted(func(e events.AdminTrafficTick, _ broadcasttest.Broadcast) bool {
-		return e.RateLimited == 1
-	})
 }
 
 func TestSyncCLICommandsQueueAndInlineExecution(t *testing.T) {

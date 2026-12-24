@@ -10,10 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/httpclient"
 	"go.laravel.com/model"
 	"golang.org/x/oauth2"
+	"golang.org/x/sync/singleflight"
 
 	"app/models"
 )
@@ -52,6 +54,7 @@ type Client struct {
 	oauthHTTP      *http.Client
 	persistToken   func(ctx context.Context, user *models.PatreonUser, tok *TokenResponse) error
 	onTokenInvalid func(ctx context.Context, user *models.PatreonUser)
+	refreshGroup   singleflight.Group
 }
 
 type TokenResponse struct {
@@ -125,7 +128,7 @@ func (c *Client) RefreshToken(ctx context.Context, refreshToken string) (*TokenR
 	}
 	tok, err := c.oauthConfig("", nil).TokenSource(c.oauthContext(ctx), expired).Token()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrTokenRefreshFailed, err)
+		return nil, fmt.Errorf("%w: %w", ErrTokenRefreshFailed, err)
 	}
 	return tokenFromOAuth2(tok), nil
 }
@@ -212,19 +215,75 @@ func tokenFromOAuth2(tok *oauth2.Token) *TokenResponse {
 	}
 }
 
+type refreshResult struct {
+	tok    *TokenResponse
+	leader *models.PatreonUser
+}
+
 func (c *Client) refreshUserToken(ctx context.Context, user *models.PatreonUser) error {
 	if user == nil || user.RefreshToken == nil || strings.TrimSpace(user.RefreshToken.Value) == "" {
 		c.onTokenInvalid(ctx, user)
 		return ErrMissingRefreshToken
 	}
 
-	tok, err := c.RefreshToken(ctx, user.RefreshToken.Value)
-	if err != nil {
-		c.onTokenInvalid(ctx, user)
+	doRefresh := func(workCtx context.Context) (*TokenResponse, error) {
+		tok, err := c.RefreshToken(workCtx, user.RefreshToken.Value)
+		if err != nil {
+			if isTerminalOAuthError(err) {
+				c.onTokenInvalid(workCtx, user)
+			}
+			return nil, err
+		}
+
+		if err := c.persistToken(workCtx, user, tok); err != nil {
+			return nil, err
+		}
+
+		return tok, nil
+	}
+
+	if user.ID == 0 {
+		_, err := doRefresh(ctx)
 		return err
 	}
 
-	return c.persistToken(ctx, user, tok)
+	key := fmt.Sprintf("patreon:%d", user.ID)
+	v, err, shared := c.refreshGroup.Do(key, func() (any, error) {
+		workCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+		defer cancel()
+
+		tok, err := doRefresh(workCtx)
+		if err != nil {
+			return nil, err
+		}
+		return &refreshResult{tok: tok, leader: user}, nil
+	})
+	if err != nil {
+		return err
+	}
+
+	if shared {
+		if res, ok := v.(*refreshResult); ok && res != nil && res.tok != nil && res.leader != user {
+			user.AccessToken = new(crypt.NewEncrypted(res.tok.AccessToken))
+			if res.tok.RefreshToken != "" {
+				user.RefreshToken = new(crypt.NewEncrypted(res.tok.RefreshToken))
+			}
+		}
+	}
+
+	return nil
+}
+
+func isTerminalOAuthError(err error) bool {
+	if errors.Is(err, ErrMissingRefreshToken) {
+		return true
+	}
+	var retrieveErr *oauth2.RetrieveError
+	if errors.As(err, &retrieveErr) && retrieveErr.Response != nil {
+		return retrieveErr.Response.StatusCode == http.StatusBadRequest ||
+			retrieveErr.Response.StatusCode == http.StatusUnauthorized
+	}
+	return false
 }
 
 func persistPatreonToken(ctx context.Context, user *models.PatreonUser, tok *TokenResponse) error {

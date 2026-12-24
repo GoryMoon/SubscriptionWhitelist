@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"math/rand/v2"
 
 	"github.com/sqids/sqids-go"
@@ -56,18 +57,6 @@ func New(baseAlphabet string, minLength int) (*Coder, error) {
 	}, nil
 }
 
-func newDomainCoder(baseAlphabet, domain string, minLength uint8) (*sqids.Sqids, error) {
-	c, err := sqids.New(sqids.Options{
-		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:"+domain),
-		MinLength: minLength,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("publicid: build %s coder: %w", domain, err)
-	}
-
-	return c, nil
-}
-
 func (c *Coder) EncodeChannel(id int64) (string, error) {
 	return encodePositive(c.channel, id)
 }
@@ -92,6 +81,18 @@ func (c *Coder) DecodeEntry(token string) (int64, bool) {
 	return decodeCanonical(c.entry, token)
 }
 
+func newDomainCoder(baseAlphabet, domain string, minLength uint8) (*sqids.Sqids, error) {
+	c, err := sqids.New(sqids.Options{
+		Alphabet:  deriveAlphabet(baseAlphabet, "sublist:"+domain),
+		MinLength: minLength,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("publicid: build %s coder: %w", domain, err)
+	}
+
+	return c, nil
+}
+
 func encodePositive(s *sqids.Sqids, id int64) (string, error) {
 	if id <= 0 {
 		return "", fmt.Errorf("publicid: id must be positive, got %d", id)
@@ -106,7 +107,7 @@ func decodeCanonical(s *sqids.Sqids, token string) (int64, bool) {
 	}
 
 	nums := s.Decode(token)
-	if len(nums) != 1 || nums[0] == 0 {
+	if len(nums) != 1 || nums[0] == 0 || nums[0] > math.MaxInt64 {
 		return 0, false
 	}
 

@@ -17,6 +17,7 @@ import (
 
 	"app/integrations/mojang"
 	"app/models"
+	"app/support/conv"
 	"app/support/legacyv1"
 )
 
@@ -195,6 +196,15 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 		}
 	}
 
+	var legacyEnc *crypt.Encrypter
+	if opts.LegacyAppKey != "" {
+		var err error
+		legacyEnc, err = legacyv1.NewDecrypter(opts.LegacyAppKey)
+		if err != nil {
+			return nil, fmt.Errorf("migrate-v1: invalid --legacy-app-key: %w", err)
+		}
+	}
+
 	report := &MigrateV1Report{DryRun: opts.DryRun}
 	now := date.Now(ctx).UTC()
 
@@ -210,8 +220,8 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 		channelTokenInvalid := make(map[int64]bool)
 
 		for _, u := range snap.TwitchUsers {
-			accessEnc, accessOK := reencryptLegacyToken(tx, opts.LegacyAppKey, u.AccessToken, "twitch_user", u.ID, "access_token", report)
-			refreshEnc, refreshOK := reencryptLegacyToken(tx, opts.LegacyAppKey, u.RefreshToken, "twitch_user", u.ID, "refresh_token", report)
+			accessEnc, accessOK := reencryptLegacyToken(tx, legacyEnc, u.AccessToken, "twitch_user", u.ID, "access_token", report)
+			refreshEnc, refreshOK := reencryptLegacyToken(tx, legacyEnc, u.RefreshToken, "twitch_user", u.ID, "refresh_token", report)
 
 			role := models.GlobalRoleUser
 			if opts.AdminUID != "" && opts.AdminUID != "0" && u.UID == opts.AdminUID {
@@ -235,7 +245,7 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 					report.Warnings = append(report.Warnings, fmt.Sprintf("channel %d claimed by both twitch_user %d and %d; keeping %d", u.ChannelID.Int64, existingOwner, u.ID, existingOwner))
 				} else {
 					channelOwner[u.ChannelID.Int64] = u.ID
-					if !accessOK || !refreshOK {
+					if !accessOK || !refreshOK || accessEnc == nil || refreshEnc == nil {
 						channelTokenInvalid[u.ChannelID.Int64] = true
 					}
 				}
@@ -265,7 +275,7 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 
 			syncOption := string(models.ParseLegacySyncOption(ch.SyncOption))
 
-			tokenValid := !channelTokenInvalid[ch.ID]
+			tokenValid := ownerID != nil && !channelTokenInvalid[ch.ID]
 			createdAt, updatedAt := nullTimes(ch.CreatedAt, ch.UpdatedAt, now)
 
 			if _, err := db.Exec(tx,
@@ -319,8 +329,8 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 
 		canonicalPatreon := deduplicatePatreonUsers(snap.PatreonUsers, userIDs, report)
 		for _, pt := range canonicalPatreon {
-			accessEnc, accessOK := reencryptLegacyToken(tx, opts.LegacyAppKey, pt.AccessToken, "patreon_user", pt.ID, "access_token", report)
-			refreshEnc, refreshOK := reencryptLegacyToken(tx, opts.LegacyAppKey, pt.RefreshToken, "patreon_user", pt.ID, "refresh_token", report)
+			accessEnc, accessOK := reencryptLegacyToken(tx, legacyEnc, pt.AccessToken, "patreon_user", pt.ID, "access_token", report)
+			refreshEnc, refreshOK := reencryptLegacyToken(tx, legacyEnc, pt.RefreshToken, "patreon_user", pt.ID, "refresh_token", report)
 			tokenValid := accessOK && refreshOK && accessEnc != nil && refreshEnc != nil
 			createdAt, updatedAt := nullTimes(pt.CreatedAt, pt.UpdatedAt, now)
 
@@ -338,10 +348,6 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 		for _, entry := range canonicalEntries {
 			var userID *int64
 			if entry.UserID.Valid {
-				if _, ok := userIDs[entry.UserID.Int64]; !ok {
-					report.Warnings = append(report.Warnings, fmt.Sprintf("whitelist %d references missing twitch_user %d; skipped", entry.ID, entry.UserID.Int64))
-					continue
-				}
 				uid := entry.UserID.Int64
 				userID = &uid
 			}
@@ -388,10 +394,14 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 			}
 
 			createdAt, _ := nullTimes(st.CreatedAt, st.UpdatedAt, now)
+			var ipPtr *string
+			if st.IP.Valid {
+				ipPtr = conv.OptionalString(st.IP.String, 64)
+			}
 			if _, err := db.Exec(tx,
 				`INSERT INTO request_stats (id, channel_id, endpoint, cache_hit, agent, ip, created_at)
 				 VALUES (?, ?, NULL, false, ?, ?, ?)`,
-				st.ID, st.ChannelID, nullStringPtr(st.Agent), nullStringPtr(st.IP), createdAt,
+				st.ID, st.ChannelID, nullStringPtr(st.Agent), ipPtr, createdAt,
 			); err != nil {
 				return fmt.Errorf("migrate-v1: insert request_stat %d: %w", st.ID, err)
 			}
@@ -445,17 +455,17 @@ func MigrateV1Snapshot(ctx context.Context, snap *LegacySnapshot, opts MigrateV1
 	return report, nil
 }
 
-func reencryptLegacyToken(ctx context.Context, legacyAppKey string, raw sql.NullString, entity string, id int64, field string, report *MigrateV1Report) (*string, bool) {
+func reencryptLegacyToken(ctx context.Context, legacyEnc *crypt.Encrypter, raw sql.NullString, entity string, id int64, field string, report *MigrateV1Report) (*string, bool) {
 	if !raw.Valid || strings.TrimSpace(raw.String) == "" {
 		return nil, true
 	}
 
-	if legacyAppKey == "" {
+	if legacyEnc == nil {
 		report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d %s skipped: --legacy-app-key is empty", entity, id, field))
 		return nil, false
 	}
 
-	plain, isNull, err := legacyv1.DecryptSerializedString(legacyAppKey, raw.String)
+	plain, isNull, err := legacyv1.DecryptSerializedStringWith(legacyEnc, raw.String)
 	if err != nil {
 		report.Warnings = append(report.Warnings, fmt.Sprintf("%s %d %s failed legacy decrypt: %v", entity, id, field, err))
 		return nil, false
@@ -518,6 +528,10 @@ func deduplicateMinecraftUsers(rows []LegacyMinecraftUser, report *MigrateV1Repo
 	byUUID := make(map[string]LegacyMinecraftUser, len(rows))
 	for _, mc := range rows {
 		key := mojang.NormalizeUUID(mc.UUID)
+		if key == "" || len(key) > 36 {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("minecraft_user %d has invalid uuid %q; skipped", mc.ID, mc.UUID))
+			continue
+		}
 		existing, exists := byUUID[key]
 		if !exists {
 			mc.UUID = key
@@ -537,14 +551,16 @@ func deduplicateMinecraftUsers(rows []LegacyMinecraftUser, report *MigrateV1Repo
 	idMap := make(map[int64]int64, len(rows))
 	for _, mc := range rows {
 		key := mojang.NormalizeUUID(mc.UUID)
-		idMap[mc.ID] = byUUID[key].ID
+		if canon, ok := byUUID[key]; ok {
+			idMap[mc.ID] = canon.ID
+		}
 	}
 
 	out := make([]LegacyMinecraftUser, 0, len(byUUID))
 	for _, mc := range rows {
 		key := mojang.NormalizeUUID(mc.UUID)
-		if byUUID[key].ID == mc.ID {
-			out = append(out, byUUID[key])
+		if canon, ok := byUUID[key]; ok && canon.ID == mc.ID {
+			out = append(out, canon)
 		}
 	}
 

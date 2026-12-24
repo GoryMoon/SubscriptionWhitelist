@@ -10,8 +10,10 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
@@ -345,5 +347,66 @@ func TestGetBroadcasterSubscriptionsBatchesAndRefreshes(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "refresh") {
 		t.Errorf("expected refresh context in error: %v", err)
+	}
+}
+
+func TestCheckUserSubscriptionNilBroadcasterAndSingleflightRefresh(t *testing.T) {
+	var refreshCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/oauth2/token":
+			refreshCalls.Add(1)
+			time.Sleep(30 * time.Millisecond)
+			_, _ = w.Write([]byte(`{"access_token":"sf-tw-new","refresh_token":"sf-tw-ref-new","expires_in":14400}`))
+		case "/helix/subscriptions/user":
+			if r.Header.Get("Authorization") != "Bearer sf-tw-new" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{"data":[{"broadcaster_id":"100","broadcaster_name":"Host","tier":"1000"}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := newTestClient(srv.URL+"/oauth2", srv.URL+"/helix")
+	sub := &models.TwitchUser{ID: 1, UID: "200", AccessToken: new(crypt.NewEncrypted("old"))}
+
+	if _, err := client.CheckUserSubscription(t.Context(), sub, nil); !errors.Is(err, twitch.ErrMissingChannelOwner) {
+		t.Fatalf("nil broadcaster got err=%v, want ErrMissingChannelOwner", err)
+	}
+
+	broadcaster := &models.TwitchUser{ID: 2, UID: "100"}
+	const workers = 5
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			u := &models.TwitchUser{
+				ID:           99,
+				UID:          "200",
+				AccessToken:  new(crypt.NewEncrypted("sf-tw-old")),
+				RefreshToken: new(crypt.NewEncrypted("sf-tw-ref-old")),
+			}
+			got, err := client.CheckUserSubscription(t.Context(), u, broadcaster)
+			if err != nil {
+				t.Errorf("concurrent CheckUserSubscription failed: %v", err)
+				return
+			}
+			if got == nil || got.Tier != "1000" {
+				t.Errorf("unexpected subscription: %+v", got)
+			}
+			if u.AccessToken.Value != "sf-tw-new" || u.RefreshToken.Value != "sf-tw-ref-new" {
+				t.Errorf("waiter token not updated: acc=%q ref=%q", u.AccessToken.Value, u.RefreshToken.Value)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if got := refreshCalls.Load(); got != 1 {
+		t.Fatalf("expected 1 coalesced Twitch refresh call, got %d", got)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,5 +175,80 @@ func TestPlayerSummary(t *testing.T) {
 	})
 	if _, err := noKey.PlayerSummary(t.Context(), "76561198000000001"); err == nil {
 		t.Error("expected error when APIKey is empty")
+	}
+
+	// Empty steamID short-circuits without hitting the upstream API.
+	var hits atomic.Int32
+	apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer apiSrv.Close()
+	emptyClient := steam.NewClient(steam.Config{
+		APIKey:     "steam-test-key",
+		APIBaseURL: apiSrv.URL,
+		HTTP:       httpclient.New(httpclient.Options{}),
+	})
+	if _, err := emptyClient.PlayerSummary(t.Context(), "   "); !errors.Is(err, steam.ErrProfileNotFound) {
+		t.Errorf("empty steamID got err=%v, want ErrProfileNotFound", err)
+	}
+	if hits.Load() != 0 {
+		t.Errorf("expected 0 HTTP requests for empty steamID, got %d", hits.Load())
+	}
+}
+
+func TestValidateCallbackRejectsAttackerAssertionBeforeOutboundHTTP(t *testing.T) {
+	var attackerHits atomic.Int32
+	attacker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attackerHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer attacker.Close()
+
+	var providerHits atomic.Int32
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		providerHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer provider.Close()
+
+	const returnTo = "http://localhost:8000/auth/steam/callback"
+	const steamID = "76561198000000001"
+	client := steam.NewClient(steam.Config{
+		OpenIDProviderURL: provider.URL + "/openid",
+		ClaimedIDPattern:  regexp.MustCompile(`^` + regexp.QuoteMeta(provider.URL) + `/openid/id/([0-9]{17,20})$`),
+		NonceStore:        openid.NewSimpleNonceStore(),
+		HTTP:              httpclient.New(httpclient.Options{}),
+	})
+
+	// 1. Non-id_res mode rejected.
+	nonce := time.Now().UTC().Format("2006-01-02T15:04:05Z") + "mode1"
+	q := url.Values{
+		"openid.mode":           {"cancel"},
+		"openid.op_endpoint":    {provider.URL + "/openid/login"},
+		"openid.claimed_id":     {provider.URL + "/openid/id/" + steamID},
+		"openid.return_to":      {returnTo},
+		"openid.response_nonce": {nonce},
+	}
+	if _, err := client.ValidateCallback(t.Context(), returnTo+"?"+q.Encode(), returnTo); !errors.Is(err, steam.ErrInvalidOpenID) {
+		t.Errorf("cancel mode got err=%v, want ErrInvalidOpenID", err)
+	}
+
+	// 2. Attacker op_endpoint rejected before any HTTP call.
+	q.Set("openid.mode", "id_res")
+	q.Set("openid.op_endpoint", attacker.URL+"/openid/login")
+	if _, err := client.ValidateCallback(t.Context(), returnTo+"?"+q.Encode(), returnTo); !errors.Is(err, steam.ErrInvalidOpenID) {
+		t.Errorf("attacker op_endpoint got err=%v, want ErrInvalidOpenID", err)
+	}
+
+	// 3. Attacker claimed_id rejected before any HTTP discovery call.
+	q.Set("openid.op_endpoint", provider.URL+"/openid/login")
+	q.Set("openid.claimed_id", attacker.URL+"/openid/id/"+steamID)
+	if _, err := client.ValidateCallback(t.Context(), returnTo+"?"+q.Encode(), returnTo); !errors.Is(err, steam.ErrInvalidOpenID) {
+		t.Errorf("attacker claimed_id got err=%v, want ErrInvalidOpenID", err)
+	}
+
+	if attackerHits.Load() != 0 || providerHits.Load() != 0 {
+		t.Errorf("expected 0 outbound HTTP calls, got attacker=%d provider=%d", attackerHits.Load(), providerHits.Load())
 	}
 }

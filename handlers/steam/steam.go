@@ -80,14 +80,16 @@ func Handle(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 	} else {
-		if err := model.Update(r, user.Steam, db.Values{
-			"steam_id":    summary.SteamID,
-			"name":        summary.PersonaName,
-			"profile_url": summary.ProfileURL,
+		if err := db.Transaction(r, func(tx context.Context) error {
+			if err := model.Update(tx, user.Steam, db.Values{
+				"steam_id":    summary.SteamID,
+				"name":        summary.PersonaName,
+				"profile_url": summary.ProfileURL,
+			}); err != nil {
+				return err
+			}
+			return actions.MarkChannelsDirtyBySteamUser(tx, user.Steam.ID)
 		}); err != nil {
-			return web.Fail(err)
-		}
-		if err := actions.MarkChannelsDirtyBySteamUser(r, user.Steam.ID); err != nil {
 			return web.Fail(err)
 		}
 	}

@@ -11,7 +11,7 @@ import (
 func API(route *routing.Router, cfg *config.Config) {
 	route.Get("/version", version)
 
-	RegisterPublicListRoutes(route)
+	registerPublicListRoutes(route)
 }
 
 func version(r *web.Request) *web.Response {

@@ -556,14 +556,28 @@ func TestSyncMinecraftNameUpsertsPreservesSharedUUIDsAndHandlesRateLimit(t *test
 	}
 
 	userSqid, _ := services.From(ctx).IDs.EncodeUser(userA.ID)
+	chASqid, _ := services.From(ctx).IDs.EncodeChannel(chA.ID)
+	chBSqid, _ := services.From(ctx).IDs.EncodeChannel(chB.ID)
 	broadcasts.AssertBroadcasted(func(e events.MCUserSyncDone, b broadcasttest.Broadcast) bool {
 		return e.Verified &&
+			e.UserSqid == userSqid &&
+			e.ChannelSqid == chASqid &&
 			e.Username == "Notch" &&
 			e.UUID == "069a79f4-44e9-4726-a5be-fca90e38aaf5" &&
-			b.Channels[0] == broadcast.Private("users."+userSqid)
+			len(b.Channels) == 2 &&
+			b.Channels[0] == broadcast.Private("users."+userSqid) &&
+			b.Channels[1] == broadcast.Private("channel."+chASqid)
 	})
-	// Custom entry has no UserID so only 1 MCUserSyncDone should be broadcast.
-	broadcasts.AssertBroadcastedTimes[events.MCUserSyncDone](1)
+	// Custom entry has no UserSqid so it broadcasts only to its channel.
+	broadcasts.AssertBroadcasted(func(e events.MCUserSyncDone, b broadcasttest.Broadcast) bool {
+		return e.Verified &&
+			e.UserSqid == "" &&
+			e.ChannelSqid == chBSqid &&
+			e.Username == "Notch" &&
+			len(b.Channels) == 1 &&
+			b.Channels[0] == broadcast.Private("channel."+chBSqid)
+	})
+	broadcasts.AssertBroadcastedTimes[events.MCUserSyncDone](2)
 
 	// 404 on entryA unlinks entryA but preserves shared minecraft_users row.
 	status.Store(http.StatusNotFound)

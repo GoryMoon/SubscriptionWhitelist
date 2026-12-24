@@ -293,6 +293,19 @@ func TestPatreonOAuthSingleAndMultiCampaignSelection(t *testing.T) {
 	// Unlink deletes row.
 	authed.Delete("/auth/patreon/unlink").AssertRedirect("/profile")
 	client.AssertDatabaseMissing("patreon_users", db.Values{"user_id": broadcaster.ID})
+
+	// Forged error_description without valid state is rejected with session error.
+	authed.Get("/auth/patreon/callback?error=access_denied&error_description=Forged").
+		AssertRedirect("/profile").
+		AssertSessionHas("error", "Invalid session, try linking Patreon again")
+
+	// Valid state with unknown error code maps to generic message.
+	errLink := authed.Get("/auth/patreon/link").AssertStatus(http.StatusFound)
+	errLoc, _ := url.Parse(errLink.Header.Get("Location"))
+	errState := errLoc.Query().Get("state")
+	authed.Get("/auth/patreon/callback?error=server_error&error_description=Forged&state="+url.QueryEscape(errState)).
+		AssertRedirect("/profile").
+		AssertSessionHas("error", "Patreon authorization failed")
 }
 
 func TestPublicListPatreonEndpointUsesLiveClientAndPersistsRefreshedToken(t *testing.T) {

@@ -234,6 +234,13 @@ func resolveListVersion(ctx context.Context, svc *services.Services, channel *mo
 			}
 			if affected > 0 {
 				ver, err = invalidateChannelListCache(lockCtx, channel.ID)
+				if err != nil {
+					// Best-effort revert so the next request retries cache invalidation
+					// without holding a DB transaction open across Redis I/O.
+					_, _ = db.Table("channels").
+						WhereEq("id", channel.ID).
+						Update(lockCtx, db.Values{"list_dirty": true})
+				}
 			} else {
 				ver, err = currentListVersion(lockCtx, channel.ID)
 			}
@@ -250,7 +257,19 @@ func resolveListVersion(ctx context.Context, svc *services.Services, channel *mo
 }
 
 func invalidateChannelListCache(ctx context.Context, channelID int64) (int64, error) {
-	return cache.IncrementOrAdd(ctx, listVersionKey(channelID), 1, listVersionTTL)
+	key := listVersionKey(channelID)
+	next := date.Now(ctx).UTC().UnixNano()
+	cur, ok, err := cache.Get[int64](ctx, key)
+	if err != nil {
+		return 0, err
+	}
+	if ok && next <= cur {
+		next = cur + 1
+	}
+	if err := cache.Put(ctx, key, next, listVersionTTL); err != nil {
+		return 0, err
+	}
+	return next, nil
 }
 
 func currentListVersion(ctx context.Context, channelID int64) (int64, error) {

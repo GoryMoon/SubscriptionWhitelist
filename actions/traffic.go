@@ -32,10 +32,11 @@ var (
 )
 
 type trafficChannelDelta struct {
-	Hits        int            `json:"hits"`
-	CacheHits   int            `json:"cache_hits"`
-	RateLimited int            `json:"rate_limited"`
-	Endpoints   map[string]int `json:"endpoints"`
+	Hits               int            `json:"hits"`
+	CacheHits          int            `json:"cache_hits"`
+	RateLimited        int            `json:"rate_limited"`
+	Endpoints          map[string]int `json:"endpoints"`
+	RateLimitedByGroup map[string]int `json:"rate_limited_by_group"`
 }
 
 type trafficAdminDelta struct {
@@ -49,29 +50,6 @@ type trafficWindow struct {
 	BucketAt time.Time                     `json:"bucket_at"`
 	Channels map[int64]trafficChannelDelta `json:"channels"`
 	Admin    trafficAdminDelta             `json:"admin"`
-}
-
-// RecordPublicListRateLimited increments request_stats_hourly.rate_limited for
-// the current UTC hour bucket when a public list request receives HTTP 429.
-func RecordPublicListRateLimited(ctx context.Context, channelID int64, endpointGroup string) error {
-	now := date.Now(ctx).UTC()
-	bucketHour := now.Truncate(time.Hour)
-
-	_, err := db.Table("request_stats_hourly").UpsertSet(ctx,
-		[]db.Values{{
-			"channel_id":     channelID,
-			"bucket_hour":    bucketHour,
-			"endpoint_group": endpointGroup,
-			"hits":           0,
-			"cache_hits":     0,
-			"rate_limited":   1,
-		}},
-		[]string{"channel_id", "bucket_hour", "endpoint_group"},
-		db.Values{
-			"rate_limited": db.Raw("request_stats_hourly.rate_limited + ?", db.Excluded("rate_limited")),
-		},
-	)
-	return err
 }
 
 // RecordTrafficSample accumulates a public list hit (200 or 429) in the shared
@@ -99,9 +77,17 @@ func RecordTrafficSample(ctx context.Context, channelID int64, sample events.Tra
 		if ch.Endpoints == nil {
 			ch.Endpoints = make(map[string]int)
 		}
+		if ch.RateLimitedByGroup == nil {
+			ch.RateLimitedByGroup = make(map[string]int)
+		}
 		if sample.RateLimited {
 			ch.RateLimited++
 			win.Admin.RateLimited++
+			group := sample.EndpointGroup
+			if group == "" {
+				group = "unknown"
+			}
+			ch.RateLimitedByGroup[group]++
 		} else {
 			ch.Hits++
 			win.Admin.Hits++
@@ -174,6 +160,12 @@ func FlushTrafficTicks(ctx context.Context) (int, error) {
 	// since the window was already drained from cache.
 	for _, channelID := range channelIDs {
 		ch := win.Channels[channelID]
+		for _, group := range slices.Sorted(maps.Keys(ch.RateLimitedByGroup)) {
+			if err := recordPublicListRateLimited(ctx, channelID, group, ch.RateLimitedByGroup[group], win.BucketAt); err != nil {
+				errs = append(errs, err)
+			}
+		}
+
 		endpoints := ch.Endpoints
 		if endpoints == nil {
 			endpoints = map[string]int{}
@@ -214,4 +206,33 @@ func FlushTrafficTicks(ctx context.Context) (int, error) {
 	}
 
 	return sent, errors.Join(errs...)
+}
+
+// recordPublicListRateLimited increments request_stats_hourly.rate_limited for
+// bucketAt's UTC hour bucket (falling back to now when zero) by delta when
+// public list requests receive HTTP 429.
+func recordPublicListRateLimited(ctx context.Context, channelID int64, endpointGroup string, delta int, bucketAt time.Time) error {
+	if delta <= 0 {
+		return nil
+	}
+	if bucketAt.IsZero() {
+		bucketAt = date.Now(ctx)
+	}
+	bucketHour := bucketAt.UTC().Truncate(time.Hour)
+
+	_, err := db.Table("request_stats_hourly").UpsertSet(ctx,
+		[]db.Values{{
+			"channel_id":     channelID,
+			"bucket_hour":    bucketHour,
+			"endpoint_group": endpointGroup,
+			"hits":           0,
+			"cache_hits":     0,
+			"rate_limited":   delta,
+		}},
+		[]string{"channel_id", "bucket_hour", "endpoint_group"},
+		db.Values{
+			"rate_limited": db.Raw("request_stats_hourly.rate_limited + ?", db.Excluded("rate_limited")),
+		},
+	)
+	return err
 }

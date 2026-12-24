@@ -34,7 +34,7 @@ func Show(spec actions.ListFormat) web.Handler {
 		}
 
 		if err := actions.RecordPublicListHit(r, channel.ID, string(spec.Key), spec.EndpointGroup, result.CacheHit, r.UserAgent(), r.IP()); err != nil {
-			return web.Fail(err)
+			slog.WarnContext(r, "failed to record public list hit", "channel_id", channel.ID, "endpoint", spec.Key, "error", err)
 		}
 
 		recordTraffic(r, channel.ID, string(spec.Key), spec.EndpointGroup, result.CacheHit, false, http.StatusOK)
@@ -59,7 +59,7 @@ func (m RecordRateLimits) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	publicID := r.PathValue("id")
-	channel, err := actions.FindChannelByPublicID(r, publicID)
+	channelID, err := actions.ResolvePublicChannelID(r, publicID)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			slog.WarnContext(r, "failed to resolve channel for 429 stats", "public_id", publicID, "error", err)
@@ -72,12 +72,21 @@ func (m RecordRateLimits) Handle(r *web.Request, next web.Next) *web.Response {
 		endpoint = string(m.Format.Key)
 		group = m.Format.EndpointGroup
 	}
-	if err := actions.RecordPublicListRateLimited(r, channel.ID, group); err != nil {
-		slog.WarnContext(r, "failed to record rate-limited stat", "channel_id", channel.ID, "error", err)
+
+	recordTraffic(r, channelID, endpoint, group, false, true, http.StatusTooManyRequests)
+	return res
+}
+
+func InvalidEndpoint(r *web.Request) *web.Response {
+	if strings.Trim(r.PathValue("fallback"), "/") == "" {
+		return NotFound(r)
 	}
 
-	recordTraffic(r, channel.ID, endpoint, group, false, true, http.StatusTooManyRequests)
-	return res
+	return web.JSON(map[string]string{"message": "Invalid endpoint"}).WithStatus(http.StatusNotFound)
+}
+
+func NotFound(*web.Request) *web.Response {
+	return web.JSON(map[string]string{"message": "Not Found"}).WithStatus(http.StatusNotFound)
 }
 
 // recordTraffic appends a public list event (200 or 429) to the 3-second
@@ -110,16 +119,4 @@ func recordTraffic(r *web.Request, channelID int64, endpoint, endpointGroup stri
 			slog.WarnContext(r, "failed to schedule traffic tick flush", "error", err)
 		}
 	}
-}
-
-func InvalidEndpoint(r *web.Request) *web.Response {
-	if strings.Trim(r.PathValue("fallback"), "/") == "" {
-		return NotFound(r)
-	}
-
-	return web.JSON(map[string]string{"message": "Invalid endpoint"}).WithStatus(http.StatusNotFound)
-}
-
-func NotFound(*web.Request) *web.Response {
-	return web.JSON(map[string]string{"message": "Not Found"}).WithStatus(http.StatusNotFound)
 }
