@@ -61,11 +61,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 4 — Background Jobs, Scheduler, CLI Commands & Reverb Realtime
-- [ ] Redis queue jobs: `SyncDispatcher`, `SyncChannel` (80-ID batching, 550-batch 5-min requeue, Prime grace period, broken-token error recording, `sync_runs`), `SyncUser`, `SyncMinecraftName`, `SyncAllMinecraftNames` (10-name chunking), `SyncMinecraftUuids` (`sessionserver`, 550-req 11-min chunking, multi-channel dirty invalidation fix), `CleanRequestStats` (configurable raw + hourly retention)
-- [ ] Scheduler (`daily` daily, `twice_weekly` Tue/Fri, `weekly` weekly, `SyncMinecraftUuids` weekly, `CleanRequestStats` daily)
-- [ ] Reverb private channel auth (`private-channel.{id}`, `private-users.{user_sqid}`, `private-admin.ops`) + events (`SubSyncDone`, `MCSyncDone`, `MCUserSyncDone`, throttled traffic ticks, admin ops events)
-- [ ] CLI commands: `sync-channel`, `sync-mc-names`, `sync-mc-uuids`
-- [ ] Tests: job integration tests (mocked HTTP + Postgres/Redis), rate-limit requeue, Prime grace period, multi-channel invalidation, `sync_runs`, retention cleanup, Reverb auth/broadcast tests
+- [x] Redis queue jobs: `SyncDispatcher`, `SyncChannel` (100-ID batching, 550-batch 5-min requeue, Prime grace period, broken-token error recording, `sync_runs`), `SyncUser`, `SyncMinecraftName`, `SyncAllMinecraftNames` (10-name chunking), `SyncMinecraftUuids` (`sessionserver`, 550-req & Mojang 429 11-min chunking, multi-channel dirty invalidation fix), `CleanRequestStats` (configurable raw + hourly retention), `FlushTrafficTicks` (3s coalesced traffic buffer)
+- [x] Scheduler (`daily` daily, `twice_weekly` Tue/Fri, `weekly` weekly, `SyncMinecraftUuids` weekly, `CleanRequestStats` daily)
+- [x] Reverb private channel auth (`private-channel.{channel_sqid}`, `private-users.{user_sqid}`, `private-admin.ops`) + events (`SubSyncDone`, `MCSyncDone`, `MCUserSyncDone`, throttled traffic ticks, `AdminSyncRunUpdated`)
+- [x] CLI commands: `sync:channel`, `sync:mc-names`, `sync:mc-uuids` (flexible Sqid/Hashid/ID/Twitch login lookup + `--sync` inline flag)
+- [x] Tests: job integration tests (mocked HTTP + Postgres), rate-limit requeue, Prime grace period, multi-channel invalidation, `sync_runs`, retention cleanup, Reverb auth/broadcast & 429 traffic-tick tests
 
 ---
 

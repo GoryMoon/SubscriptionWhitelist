@@ -4,7 +4,7 @@
     "scripts": {
         "dev": "concurrently --kill-others --names server,queue,reverb,vite --prefix-colors blue,green,yellow,magenta \"pnpm run dev:server\" \"pnpm run dev:queue\" \"pnpm run dev:reverb\" \"pnpm run dev:vite\"",
         "dev:server": "go run github.com/air-verse/air@v1.67.4",
-        "dev:queue": "go run github.com/air-verse/air@v1.67.4 -tmp_dir storage/framework/air-queue -build.args_bin queue:work",
+        "dev:queue": "go run github.com/air-verse/air@v1.67.4 -tmp_dir storage/framework/air-queue -- queue:work --queue=broadcasts,default,sync",
         "dev:reverb": "go run github.com/air-verse/air@v1.67.4 -tmp_dir storage/framework/air-reverb -build.args_bin reverb:start",
         "dev:vite": "vp dev",
         "build": "vp build",

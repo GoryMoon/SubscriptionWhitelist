@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"net/url"
 	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -33,6 +34,10 @@ func Options() laravel.Options {
 	return laravel.Options{
 		Configure: func(cfg *config.Config, env *config.Env) {
 			appCfg = services.NewConfig(env)
+			if redisQueue, ok := cfg.Queue.Connections["redis"]; ok {
+				redisQueue.BlockFor = 5 * time.Second
+				cfg.Queue.Connections["redis"] = redisQueue
+			}
 		},
 		Routes: laravel.Routes{
 			Web:      routes.Web,

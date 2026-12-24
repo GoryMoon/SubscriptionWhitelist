@@ -141,3 +141,15 @@ This file tracks key architectural and product decisions made for the **Sublist*
     - **Mojang:** Direct `httpclient` calls (3 unauthenticated JSON endpoints).
   - **Why not `go.laravel.com/auth/social`:** In `v0.4.0`, `social` unmarshals `"scope"` into `string` (fails on Twitch's JSON array `"scope": [...]`), enforces PKCE unconditionally, and only covers initial login rather than ongoing API/refresh/revoke flows.
   - **Dynamic callback URLs:** OAuth/OpenID callback URLs for Twitch, Patreon, and Steam are derived dynamically via `urls.Route(r, ...)` from the current request (matching `go.laravel.com/auth/social` and avoiding session/host mismatch), rather than configured via `*_REDIRECT_URI` env vars.
+
+---
+
+## ADR-016: Stage 4 Background Sync, Priority Queues, Coalesced Traffic Ticks & Reverb Channel Contract
+- **Status:** Accepted
+- **Decision:**
+  - **Reverb private channels:** Standardize on Sqids and unified policy checks across all three private channels: `private-channel.{channel_sqid}` (`policies.ViewChannel`), `private-users.{user_sqid}` (matching authenticated user Sqid), and `private-admin.ops` (`policies.ViewAdminDashboard`).
+  - **Priority queue topology:** Route jobs across three Redis queues (`broadcasts`, `default`, `sync`) polled as `--queue=broadcasts,default,sync` with `BlockFor: 5s` on the `redis` connection so scheduled batch sync bursts never block interactive lookups or live Reverb broadcasts.
+  - **Coalesced traffic ticks:** Buffer public list hits (`200` and `429`) in a cache-locked 3-second window and schedule one delayed `jobs.FlushTrafficTicks` job on `broadcasts`. `ChannelTrafficTick` and `AdminTrafficTick` (with a capped 25-item recent sample) use `BroadcastNow()` inside the flush job to avoid a double queue hop and emit zero traffic when idle.
+  - **`SyncChannel` batching & continuation:** Use **100-ID Helix batches** (`twitch.MaxSubscriptionUserIDs`, ~25% fewer API calls than v1's 80-ID batches) with up to 550 batches per chunk and 5-minute delayed continuation sharing a single `sync_runs` row. Twitch auth errors fail permanently and mark `channels.token_valid = false`; transient errors retry with backoff.
+  - **Shared `minecraft_users` & Mojang rate limits:** Unlinking a missing profile only deletes `minecraft_users` rows with zero remaining references. `SyncMinecraftUuids` requeues remaining unprocessed IDs after 11 minutes on both the 550-request cap and Mojang `429` (including the 429'd ID), and marks **all** affected channels dirty + broadcasts `MCSyncDone` to each (fixing v1 bug #6). `sync_runs` tracks bulk/scheduled jobs (`sync_channel`, `sync_all_mc_names`, `sync_mc_uuids`, `clean_request_stats`).
+  - **CLI sync commands:** Use colon-namespaced `sync:channel`, `sync:mc-names`, and `sync:mc-uuids` (matching `admin:grant`/`admin:revoke`), resolving channels by Sqid, legacy Hashid, numeric ID, or owner Twitch login/UID, with an optional `--sync` flag for inline execution.

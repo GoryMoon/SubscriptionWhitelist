@@ -25,9 +25,11 @@ type PatreonMemberProvider interface {
 }
 
 type Config struct {
-	PrimaryDomain  string
-	LegacyDomain   string
-	TrustedProxies []string
+	PrimaryDomain            string
+	LegacyDomain             string
+	TrustedProxies           []string
+	RawStatsRetentionHours   int
+	HourlyStatsRetentionDays int
 }
 
 type Services struct {
@@ -44,9 +46,11 @@ type Services struct {
 
 func NewConfig(env *config.Env) Config {
 	return Config{
-		PrimaryDomain:  env.String("PRIMARY_DOMAIN", "sublist.gorymoon.se"),
-		LegacyDomain:   env.String("LEGACY_DOMAIN", "whitelist.gorymoon.se"),
-		TrustedProxies: env.List("TRUSTED_PROXIES"),
+		PrimaryDomain:            env.String("PRIMARY_DOMAIN", "sublist.gorymoon.se"),
+		LegacyDomain:             env.String("LEGACY_DOMAIN", "whitelist.gorymoon.se"),
+		TrustedProxies:           env.List("TRUSTED_PROXIES"),
+		RawStatsRetentionHours:   max(1, env.Int("REQUEST_STATS_RAW_RETENTION_HOURS", 72)),
+		HourlyStatsRetentionDays: max(1, env.Int("REQUEST_STATS_HOURLY_RETENTION_DAYS", 90)),
 	}
 }
 

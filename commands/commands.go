@@ -7,4 +7,7 @@ var All = []laravel.Command{
 	&AdminGrant{},
 	&AdminRevoke{},
 	&MigrateV1{},
+	&SyncChannel{},
+	&SyncMinecraftNames{},
+	&SyncMinecraftUuids{},
 }

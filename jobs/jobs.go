@@ -1,3 +1,12 @@
 package jobs
 
-var All = []any{}
+var All = []any{
+	SyncDispatcher{},
+	SyncChannel{},
+	SyncUser{},
+	SyncMinecraftName{},
+	SyncAllMinecraftNames{},
+	SyncMinecraftUuids{},
+	CleanRequestStats{},
+	FlushTrafficTicks{},
+}
