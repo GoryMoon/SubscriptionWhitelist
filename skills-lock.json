@@ -1,0 +1,75 @@
+{
+  "skills": {
+    "docker-compose": {
+      "commit": "e7e6a0e860dc493c130e8409153591a019be55ec",
+      "computedHash": "db3b7920cc3a1792844c4da95e21d67644075a71653cb0067cbc71c3ab5deb0e",
+      "skillPath": "skills/docker-compose/SKILL.md",
+      "source": "avbel/ai-skills",
+      "sourceType": "github"
+    },
+    "pinia": {
+      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "computedHash": "4aaaee39fcaa853a2bcdd6105cf22f4237ff0ad56899f53d59fca5b8e39f9058",
+      "skillPath": "skills/pinia/SKILL.md",
+      "source": "antfu/skills",
+      "sourceType": "github"
+    },
+    "pnpm": {
+      "commit": "33347c73b1227a4e15ee653fc4d617ac2e820b86",
+      "computedHash": "fb4c2b0f98b1e651fb217f2070e3782f2fa58fd7d9fb2745e9fefaf945b8c60e",
+      "skillPath": "skills/pnpm/SKILL.md",
+      "source": "antfu/skills",
+      "sourceType": "github"
+    },
+    "reka-ui": {
+      "commit": "7212790c6677193d0ab48bff7ca1b14f8f981824",
+      "computedHash": "02e2093819db111d3d87508aec62163b5fa51445dd1c8fd25a0ef62e1346d053",
+      "skillPath": "skills/reka-ui/SKILL.md",
+      "source": "onmax/nuxt-skills",
+      "sourceType": "github"
+    },
+    "shadcn-vue": {
+      "commit": "834601f3d2dc8ac892d6a6966e00f1711051c706",
+      "computedHash": "a5a9b576670e98117b103e966dccb833386d4a616cd7e42d338ea8fa7c3f32fe",
+      "skillPath": "skills/shadcn-vue/SKILL.md",
+      "source": "unovue/shadcn-vue",
+      "sourceType": "github"
+    },
+    "valkey": {
+      "commit": "c7f563970ae4702d1c83c9da27ac8cdbca15fa7b",
+      "computedHash": "e0cd50defa75e08587e2a7c1cd0f59f9ba43008890e72d8bdeccdcd9768d3270",
+      "skillPath": "skills/valkey/SKILL.md",
+      "source": "valkey-io/valkey-skills",
+      "sourceType": "github"
+    },
+    "vite-plus": {
+      "commit": "e7e6a0e860dc493c130e8409153591a019be55ec",
+      "computedHash": "4398ca6533cf91956259266fea8bcc1e602ddfe613b659fa78e61e01c44c1d80",
+      "skillPath": "skills/vite-plus/SKILL.md",
+      "source": "avbel/ai-skills",
+      "sourceType": "github"
+    },
+    "vitest-js": {
+      "commit": "e7e6a0e860dc493c130e8409153591a019be55ec",
+      "computedHash": "55e370778621561ab121accff90eaa0b179ad2e9c0033fa29f0f3b18933e0bf1",
+      "skillPath": "skills/vitest-js/SKILL.md",
+      "source": "avbel/ai-skills",
+      "sourceType": "github"
+    },
+    "vue-best-practices": {
+      "commit": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "computedHash": "2b4ee45c8b9d77d99896c510ca1c0ecb56914b7bdda84dcbd872f3941d3b9f54",
+      "skillPath": "skills/vue-best-practices/SKILL.md",
+      "source": "vuejs-ai/skills",
+      "sourceType": "github"
+    },
+    "vueuse-functions": {
+      "commit": "1d68392e1c11b29cfbe95bb116e49889f260eb00",
+      "computedHash": "b7bae7036f6c72cdd2c0ccd6ad569725c76cf15e7e6bf4bccbfe9f6ea09f373a",
+      "skillPath": "skills/vueuse-functions/SKILL.md",
+      "source": "vueuse/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

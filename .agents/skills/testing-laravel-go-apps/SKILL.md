@@ -5,7 +5,7 @@ description: Writes straightforward, high-signal tests for Laravel for Go applic
 
 # Testing Laravel for Go Applications
 
-Consult `<docs>/testing.md` (found via `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`) and the `# Testing` section of any subsystem guide (`queues.md`, `mail.md`, `events.md`, `notifications.md`, `http-client.md`, `filesystem.md`) for exact assertion methods.
+Consult `<docs>/testing.md` (found via `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`) and the `# Testing` section of any subsystem guide (`queues.md`, `mail.md`, `events.md`, `notifications.md`, `http-client.md`, `filesystem.md`, `ai.md`) for exact assertion methods.
 
 ## Core Testing Philosophy
 
@@ -114,6 +114,7 @@ Pass `client` to each fake's `New` before sending requests. An application holds
 | Processes | `processes := processtest.New(client)` |
 | File storage | `tests.New(t, laraveltest.FakeDisk("public"))` |
 | Feature flags | `feature.Fake(client.Context(), features.NewAPI, true)` |
+| AI SDK | `fake := aitest.New(client)` (or `aitest.FakeImages`, `FakeAudio`, `FakeTranscriptions`, `FakeEmbeddings`, `FakeClassification`) |
 
 Prefer faking notifications as a whole (`notificationtest.New(client)`) rather than faking individual delivery channels like Slack or SMS separately. For custom application services, replace the field on `services.From(client.Context())` before sending requests.
 
