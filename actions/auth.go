@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"go.laravel.com/crypt"
@@ -26,6 +27,10 @@ func UpsertTwitchUserOnLogin(ctx context.Context, profile *twitch.User, tok *twi
 			scopes = []string{}
 		}
 		login := strings.ToLower(strings.TrimSpace(profile.Login))
+		var avatarURL *string
+		if trimmed := strings.TrimSpace(profile.ProfileImageURL); trimmed != "" {
+			avatarURL = &trimmed
+		}
 
 		existing, err := model.Query[models.TwitchUser]().
 			WhereEq("uid", profile.ID).
@@ -38,6 +43,7 @@ func UpsertTwitchUserOnLogin(ctx context.Context, profile *twitch.User, tok *twi
 				UID:             profile.ID,
 				Name:            login,
 				DisplayName:     profile.DisplayName,
+				AvatarURL:       avatarURL,
 				BroadcasterType: profile.BroadcasterType,
 				Role:            models.GlobalRoleUser,
 				Scopes:          db.JSON[[]string]{V: scopes},
@@ -57,6 +63,7 @@ func UpsertTwitchUserOnLogin(ctx context.Context, profile *twitch.User, tok *twi
 			values := db.Values{
 				"name":             login,
 				"display_name":     profile.DisplayName,
+				"avatar_url":       avatarURL,
 				"broadcaster_type": profile.BroadcasterType,
 				"scopes":           db.JSON[[]string]{V: scopes},
 				"access_token":     tok.AccessToken,
@@ -113,15 +120,55 @@ func UpsertTwitchUserOnLogin(ctx context.Context, profile *twitch.User, tok *twi
 	return &user, nil
 }
 
+// DeleteAccountOptions controls optional privacy behavior during account deletion.
+type DeleteAccountOptions struct {
+	KeepAuditUsername bool
+}
+
 // DeleteAccount captures the user's access token before deleting the account
-// (fixing v1 bug #8) and marks all channels referencing the user's entries dirty.
-func DeleteAccount(ctx context.Context, user *models.TwitchUser) (string, error) {
+// (fixing v1 bug #8), optionally preserves or anonymizes their username in
+// channel audit logs, marks affected channels dirty, and removes orphaned
+// minecraft_users rows.
+func DeleteAccount(ctx context.Context, user *models.TwitchUser, opts DeleteAccountOptions) (string, error) {
 	var accessToken string
 	if user.AccessToken != nil {
 		accessToken = user.AccessToken.Value
 	}
 
 	err := db.Transaction(ctx, func(tx context.Context) error {
+		if opts.KeepAuditUsername {
+			ownedChannels := db.Table("channels").
+				Select("id").
+				WhereEq("owner_user_id", user.ID)
+
+			auditLogs, err := model.Query[models.AuditLog]().
+				WhereEq("actor_user_id", user.ID).
+				WhereNotIn("channel_id", ownedChannels).
+				Get(tx)
+			if err != nil {
+				return fmt.Errorf("load audit logs for actor preservation: %w", err)
+			}
+			for i := range auditLogs {
+				log := &auditLogs[i]
+				// Clone instead of mutating log.Metadata.V in place so model.Update's dirty check sees the change.
+				meta := maps.Clone(log.Metadata.V)
+				if meta == nil {
+					meta = map[string]any{}
+				}
+				meta["actor_name"] = user.Name
+				if err := model.Update(tx, log, db.Values{"metadata": db.NewJSON(meta)}); err != nil {
+					return fmt.Errorf("preserve audit log actor username: %w", err)
+				}
+			}
+		} else {
+			if _, err := db.Table("audit_logs").
+				WhereEq("category", models.AuditCategoryMembers).
+				WhereEq("target", user.Name).
+				Update(tx, db.Values{"target": "[deleted user]"}); err != nil {
+				return fmt.Errorf("anonymize audit log targets: %w", err)
+			}
+		}
+
 		affectedChannels := db.Table("list_entries").
 			Select("channel_id").
 			WhereEq("user_id", user.ID)
@@ -134,6 +181,16 @@ func DeleteAccount(ctx context.Context, user *models.TwitchUser) (string, error)
 
 		if err := model.Delete(tx, user); err != nil {
 			return fmt.Errorf("delete twitch user: %w", err)
+		}
+
+		referencedMC := db.Table("list_entries").
+			Select("minecraft_id").
+			WhereNotNull("minecraft_id")
+
+		if _, err := db.Table("minecraft_users").
+			WhereNotIn("id", referencedMC).
+			Delete(tx); err != nil {
+			return fmt.Errorf("prune orphaned minecraft users: %w", err)
 		}
 
 		return nil

@@ -26,6 +26,7 @@ type TwitchUser struct {
 	UID             string                   `json:"uid"`
 	Name            string                   `json:"name"`
 	DisplayName     string                   `json:"display_name"`
+	AvatarURL       *string                  `json:"avatar_url"`
 	BroadcasterType string                   `json:"broadcaster_type"`
 	Role            GlobalRole               `json:"role" db:",default"`
 	Scopes          db.JSON[[]string]        `json:"scopes" db:",default"`

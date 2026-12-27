@@ -44,7 +44,7 @@ func TestTwitchOAuthLoginCreatesChannelAndPersistsScopes(t *testing.T) {
 		case "/oauth2/token":
 			_, _ = w.Write([]byte(`{"access_token":"tw-acc-1","refresh_token":"tw-ref-1","expires_in":14400,"scope":["channel:read:subscriptions","user:read:subscriptions"],"token_type":"bearer"}`))
 		case "/helix/users":
-			_, _ = w.Write([]byte(`{"data":[{"id":"9001","login":"GoryMoon","display_name":"GoryMoon","broadcaster_type":"` + broadcasterType + `"}]}`))
+			_, _ = w.Write([]byte(`{"data":[{"id":"9001","login":"GoryMoon","display_name":"GoryMoon","broadcaster_type":"` + broadcasterType + `","profile_image_url":"https://static-cdn.jtvnw.net/jtv_user_pictures/gorymoon.png"}]}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -77,6 +77,9 @@ func TestTwitchOAuthLoginCreatesChannelAndPersistsScopes(t *testing.T) {
 	}
 	if user.Name != "gorymoon" || user.DisplayName != "GoryMoon" || user.BroadcasterType != "partner" {
 		t.Fatalf("unexpected user: %+v", user)
+	}
+	if user.AvatarURL == nil || *user.AvatarURL != "https://static-cdn.jtvnw.net/jtv_user_pictures/gorymoon.png" {
+		t.Fatalf("avatar_url not persisted properly: %v", user.AvatarURL)
 	}
 	if user.AccessToken == nil || user.AccessToken.Value != "tw-acc-1" {
 		t.Fatalf("access token not encrypted/stored properly")
@@ -206,6 +209,208 @@ func TestProfileDeleteCapturesTokenBeforeCascadeDeleteAndRevokes(t *testing.T) {
 	if revokedClientID != "test-twitch-client" || revokedToken != "secret-delete-token" {
 		t.Fatalf("expected Twitch revoke with secret-delete-token, got client_id=%q token=%q", revokedClientID, revokedToken)
 	}
+}
+
+func TestProfileDeleteCleansUpOrphanedMinecraftUsersOnly(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	installMockTwitch(t, services.From(ctx), func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/oauth2/revoke" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		http.NotFound(w, r)
+	})
+
+	userToDelete := client.Create(factories.TwitchUser)
+	otherUser := client.Create(factories.TwitchUser)
+	channelOne := client.Create(factories.Channel)
+	channelTwo := client.Create(factories.Channel)
+
+	orphanMC := client.Create(factories.MinecraftUser, func(m *models.MinecraftUser) {
+		m.Username = "OrphanMC"
+	})
+	sharedMC := client.Create(factories.MinecraftUser, func(m *models.MinecraftUser) {
+		m.Username = "SharedMC"
+	})
+
+	client.Create(factories.ListEntry, func(e *models.ListEntry) {
+		e.ChannelID = channelOne.ID
+		e.UserID = &userToDelete.ID
+		e.MinecraftID = &orphanMC.ID
+		e.Username = "OrphanMC"
+	})
+	client.Create(factories.ListEntry, func(e *models.ListEntry) {
+		e.ChannelID = channelTwo.ID
+		e.UserID = &userToDelete.ID
+		e.MinecraftID = &sharedMC.ID
+		e.Username = "SharedMC"
+	})
+	client.Create(factories.ListEntry, func(e *models.ListEntry) {
+		e.ChannelID = channelOne.ID
+		e.UserID = &otherUser.ID
+		e.MinecraftID = &sharedMC.ID
+		e.Username = "SharedMC"
+	})
+
+	client.ActingAs(&userToDelete).Delete("/profile").AssertRedirect("/login")
+
+	client.AssertDatabaseMissing("minecraft_users", db.Values{"id": orphanMC.ID})
+	client.AssertDatabaseHas("minecraft_users", db.Values{"id": sharedMC.ID})
+}
+
+func TestProfileDeleteAuditLogUsernamePreference(t *testing.T) {
+	t.Run("anonymizes by default when keepAuditUsername is omitted or false", func(t *testing.T) {
+		client := tests.New(t)
+		ctx := client.Context()
+
+		installMockTwitch(t, services.From(ctx), func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/oauth2/revoke" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			http.NotFound(w, r)
+		})
+
+		manager := client.Create(factories.TwitchUser, func(u *models.TwitchUser) {
+			u.Name = "mod_anon"
+		})
+		channel := client.Create(factories.Channel)
+		client.Create(factories.ChannelMember, func(m *models.ChannelMember) {
+			m.ChannelID = channel.ID
+			m.UserID = manager.ID
+			m.Role = models.ChannelRoleManager
+		})
+
+		actorLog := models.AuditLog{
+			ChannelID:   channel.ID,
+			ActorUserID: &manager.ID,
+			Category:    models.AuditCategorySettings,
+			Action:      "settings.updated",
+		}
+		if err := model.Create(ctx, &actorLog); err != nil {
+			t.Fatalf("create actor audit log: %v", err)
+		}
+
+		target := manager.Name
+		targetLog := models.AuditLog{
+			ChannelID: channel.ID,
+			Category:  models.AuditCategoryMembers,
+			Action:    "member.added",
+			Target:    &target,
+		}
+		if err := model.Create(ctx, &targetLog); err != nil {
+			t.Fatalf("create target audit log: %v", err)
+		}
+
+		// Unrelated entry audit log sharing the same target string MUST NOT be anonymized.
+		otherChannel := client.Create(factories.Channel)
+		unrelatedLog := models.AuditLog{
+			ChannelID: otherChannel.ID,
+			Category:  models.AuditCategoryEntries,
+			Action:    "entry.removed",
+			Target:    &target,
+		}
+		if err := model.Create(ctx, &unrelatedLog); err != nil {
+			t.Fatalf("create unrelated audit log: %v", err)
+		}
+
+		client.ActingAs(&manager).Delete("/profile").AssertRedirect("/login")
+
+		gotActor, err := model.Find[models.AuditLog](ctx, actorLog.ID)
+		if err != nil {
+			t.Fatalf("reload actor audit log: %v", err)
+		}
+		if gotActor.ActorUserID != nil {
+			t.Fatalf("expected actor_user_id to be nil, got %v", *gotActor.ActorUserID)
+		}
+		if _, exists := gotActor.Metadata.V["actor_name"]; exists {
+			t.Fatalf("expected actor_name to be omitted, got %v", gotActor.Metadata.V)
+		}
+
+		gotTarget, err := model.Find[models.AuditLog](ctx, targetLog.ID)
+		if err != nil {
+			t.Fatalf("reload target audit log: %v", err)
+		}
+		if gotTarget.Target == nil || *gotTarget.Target != "[deleted user]" {
+			t.Fatalf("expected anonymized target [deleted user], got %v", gotTarget.Target)
+		}
+
+		gotUnrelated, err := model.Find[models.AuditLog](ctx, unrelatedLog.ID)
+		if err != nil {
+			t.Fatalf("reload unrelated audit log: %v", err)
+		}
+		if gotUnrelated.Target == nil || *gotUnrelated.Target != manager.Name {
+			t.Fatalf("expected unrelated entry audit log target %q to remain unchanged, got %v", manager.Name, gotUnrelated.Target)
+		}
+	})
+
+	t.Run("preserves username in metadata and target when keepAuditUsername is true", func(t *testing.T) {
+		client := tests.New(t)
+		ctx := client.Context()
+
+		installMockTwitch(t, services.From(ctx), func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/oauth2/revoke" {
+				w.WriteHeader(http.StatusOK)
+				return
+			}
+			http.NotFound(w, r)
+		})
+
+		manager := client.Create(factories.TwitchUser, func(u *models.TwitchUser) {
+			u.Name = "mod_keep"
+		})
+		channel := client.Create(factories.Channel)
+		client.Create(factories.ChannelMember, func(m *models.ChannelMember) {
+			m.ChannelID = channel.ID
+			m.UserID = manager.ID
+			m.Role = models.ChannelRoleManager
+		})
+
+		actorLog := models.AuditLog{
+			ChannelID:   channel.ID,
+			ActorUserID: &manager.ID,
+			Category:    models.AuditCategorySettings,
+			Action:      "settings.updated",
+		}
+		if err := model.Create(ctx, &actorLog); err != nil {
+			t.Fatalf("create actor audit log: %v", err)
+		}
+
+		target := manager.Name
+		targetLog := models.AuditLog{
+			ChannelID: channel.ID,
+			Category:  models.AuditCategoryMembers,
+			Action:    "member.added",
+			Target:    &target,
+		}
+		if err := model.Create(ctx, &targetLog); err != nil {
+			t.Fatalf("create target audit log: %v", err)
+		}
+
+		client.ActingAs(&manager).
+			DeleteJSON("/profile", map[string]any{"keepAuditUsername": true}).
+			AssertRedirect("/login")
+
+		gotActor, err := model.Find[models.AuditLog](ctx, actorLog.ID)
+		if err != nil {
+			t.Fatalf("reload actor audit log: %v", err)
+		}
+		if gotActor.ActorUserID != nil {
+			t.Fatalf("expected actor_user_id to be nil, got %v", *gotActor.ActorUserID)
+		}
+		gotTarget, err := model.Find[models.AuditLog](ctx, targetLog.ID)
+		if err != nil {
+			t.Fatalf("reload target audit log: %v", err)
+		}
+		if gotTarget.Target == nil || *gotTarget.Target != manager.Name {
+			t.Fatalf("expected target %q to be preserved, got %v (metadata=%+v)", manager.Name, gotTarget.Target, gotActor.Metadata.V)
+		}
+		if gotActor.Metadata.V["actor_name"] != manager.Name {
+			t.Fatalf("expected metadata actor_name %q, got %v (metadata=%+v)", manager.Name, gotActor.Metadata.V["actor_name"], gotActor.Metadata.V)
+		}
+	})
 }
 
 func TestBroadcasterAndAdminMiddlewareAccess(t *testing.T) {

@@ -28,8 +28,21 @@ type Config struct {
 	PrimaryDomain            string
 	LegacyDomain             string
 	TrustedProxies           []string
+	ContactEmail             string
 	RawStatsRetentionHours   int
 	HourlyStatsRetentionDays int
+}
+
+// SiteURL returns the canonical HTTPS URL for PrimaryDomain, falling back to fallback when unset.
+func (c Config) SiteURL(fallback string) string {
+	domain := strings.TrimSpace(c.PrimaryDomain)
+	domain = strings.TrimPrefix(domain, "https://")
+	domain = strings.TrimPrefix(domain, "http://")
+	domain = strings.TrimRight(domain, "/")
+	if domain != "" {
+		return "https://" + domain
+	}
+	return strings.TrimRight(fallback, "/")
 }
 
 type Services struct {
@@ -49,6 +62,7 @@ func NewConfig(env *config.Env) Config {
 		PrimaryDomain:            env.String("PRIMARY_DOMAIN", "sublist.gorymoon.se"),
 		LegacyDomain:             env.String("LEGACY_DOMAIN", "whitelist.gorymoon.se"),
 		TrustedProxies:           env.List("TRUSTED_PROXIES"),
+		ContactEmail:             env.String("CONTACT_EMAIL", "whitelist@gorymoon.se"),
 		RawStatsRetentionHours:   max(1, env.Int("REQUEST_STATS_RAW_RETENTION_HOURS", 72)),
 		HourlyStatsRetentionDays: max(1, env.Int("REQUEST_STATS_HOURLY_RETENTION_DAYS", 90)),
 	}

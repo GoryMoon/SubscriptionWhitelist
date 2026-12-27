@@ -12,6 +12,7 @@ func createTwitchUsersTable(ctx context.Context) error {
 		table.String("uid").Unique()
 		table.String("name").Index()
 		table.String("display_name")
+		table.Text("avatar_url").Nullable()
 		table.String("broadcaster_type").Length(64).Default("")
 		table.String("role").Length(32).Default("user")
 		table.JSONB("scopes").Default("[]")

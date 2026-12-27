@@ -148,13 +148,28 @@ func Unlink(r *web.Request) *web.Response {
 }
 
 func Campaigns(r *web.Request) *web.Response {
-	_, campaigns, earlyResp := loadUserCampaigns(r)
+	user, campaigns, earlyResp := loadUserCampaigns(r)
 	if earlyResp != nil {
 		return earlyResp
 	}
 
+	dtos := make([]patreonCampaignDTO, len(campaigns))
+	for i, c := range campaigns {
+		dtos[i] = patreonCampaignDTO{
+			ID:           c.ID,
+			Vanity:       c.Vanity,
+			CreationName: c.CreationName,
+			PatronCount:  c.PatronCount,
+			URL:          c.URL,
+			Summary:      c.Summary,
+			ImageURL:     c.ImageURL,
+			CreatorImage: c.CreatorImage,
+		}
+	}
+
 	return inertia.Render("PatreonCampaigns", inertia.Props{
-		"campaigns": campaigns,
+		"campaigns":          dtos,
+		"selectedCampaignId": user.Patreon.CampaignID,
 	})
 }
 
@@ -181,6 +196,17 @@ func SelectCampaign(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("profile").With("status", "Patreon campaign updated")
+}
+
+type patreonCampaignDTO struct {
+	ID           string `json:"id"`
+	Vanity       string `json:"vanity"`
+	CreationName string `json:"creationName"`
+	PatronCount  int    `json:"patronCount"`
+	URL          string `json:"url"`
+	Summary      string `json:"summary"`
+	ImageURL     string `json:"imageUrl"`
+	CreatorImage string `json:"creatorImage"`
 }
 
 type selectCampaignInput struct {

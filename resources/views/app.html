@@ -3,14 +3,31 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Sublist</title>
-        <link rel="icon" href="/favicon.ico">
+        <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+        <link rel="icon" href="/favicon.ico" sizes="48x48">
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+        <link rel="manifest" href="/site.webmanifest">
+        <meta name="apple-mobile-web-app-title" content="Sublist">
+        <meta name="theme-color" media="(prefers-color-scheme: light)" content="#7c3aed">
+        <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#9146ff">
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link rel="stylesheet" href="https://fonts.bunny.net/css?family=inter:400,500,600,700">
+        <script>
+            (function () {
+                try {
+                    const stored = localStorage.getItem('sublist-theme') || 'auto';
+                    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                    const isDark = stored === 'dark' || (stored === 'auto' && prefersDark);
+                    document.documentElement.classList.toggle('dark', isDark);
+                } catch (_) {}
+            })();
+        </script>
         {{vite "resources/js/app.ts" (print "resources/js/pages/" .Component ".vue")}}
         {{.Head}}
     </head>
-    <body class="bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
+    <body class="bg-background text-foreground antialiased">
         {{.Body}}
     </body>
 </html>

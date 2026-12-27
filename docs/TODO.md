@@ -70,11 +70,11 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 5 — Frontend Shell, Public Pages, Dashboard & Profile
-- [ ] Install & configure shadcn-vue / Reka UI primitives + dark/light mode toggle + Lucide icons + Laravel Echo (`@laravel/echo-vue` / `pusher-js`)
-- [ ] Shared app layout (Sublist branding, Twitch purple accent, responsive nav, toasts, zero AI slop)
-- [ ] Public pages: Home (`/`), Login (`/login`), About (`/about` with Go `-ldflags` version/commit), Privacy & ToS (`/privacy-tos` with obfuscated contact email)
-- [ ] Core authenticated pages: Dashboard (`/dashboard`), Profile (`/profile`, Steam & Patreon link/unlink, campaign selector, persistent banner when Patreon is linked without a selected campaign with link to `/profile/patreon/campaigns`, Danger Zone account deletion modal)
-- [ ] Tests: Inertia route & auth tests, `vue-tsc`, `vp check`, `vp build`
+- [x] Install & configure shadcn-vue / Reka UI primitives + dark/light mode toggle + Lucide icons + Laravel Echo (`@laravel/echo-vue` / `pusher-js`)
+- [x] Shared app layout (Sublist branding, Twitch purple accent, responsive nav, toasts, zero AI slop)
+- [x] Public pages: Home (`/`), Login (`/login`), About (`/about` with Go `-ldflags` version/commit), Privacy Policy (`/privacy`), Terms of Service (`/terms`), legacy `/privacy-tos` `301` redirect to `/privacy` (with obfuscated contact email)
+- [x] Core authenticated pages: Dashboard (`/dashboard`), Profile (`/profile`, Steam & Patreon link/unlink, campaign selector, persistent banner when Patreon is linked without a selected campaign with link to `/profile/patreon/campaigns`, GDPR Art. 20 data export at `/profile/export`, Danger Zone account deletion modal)
+- [x] Tests: Inertia route & auth tests, `vue-tsc`, `vp check`, `vp build`
 
 ---
 
@@ -93,6 +93,8 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [ ] Userlist (`/manage/{sqid}/list`): stat cards, `@tanstack/vue-table` (server-side pagination/sort/search), quick filter chips, bulk row selection, add custom usernames, **Bulk CSV Import (with preview modal) & Export**, manual Sync, Remove Invalid / Remove All modals (transactional + cache invalidation + MC cleanup), Reverb live refresh
 - [ ] Stats (`/manage/{sqid}/stats`): totals, timeframe toggle (`1h`, `24h`, `48h`, `7d`, `30d`), `Chart.js` v4 chart with **live Reverb traffic ticks**, endpoint/User-Agent breakdown, cache hit ratio
 - [ ] Audit Log (`/manage/{sqid}/audit`): filterable activity feed by action category & actor with expandable detail payload
+- [ ] Update `About.vue` "v2 Technology Stack" list with newly installed libraries (e.g. `@tanstack/vue-table`, `Chart.js` / `vue-chartjs`)
+- [ ] Update `Privacy.vue` and `Terms.vue` (and bump their "Last updated" dates) if data handling changes (e.g. SMTP contact form, custom CSV imports)
 - [ ] Tests: comprehensive feature tests for all `/manage` routes, redirects, RBAC denials, CSV import/export, audit logging, SMTP Mailpit transport, stats rollups
 
 ---
@@ -111,6 +113,7 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 - [ ] End-to-end parity verification: seed v1 MySQL → run `migrate-v1` → diff all 17 API endpoints between v1 and v2 → full Docker Compose smoke test (login, CSV import, public list, rate limit, Reverb live updates, SMTP email, admin dashboard)
 - [ ] Update Twitch & Patreon OAuth redirect URIs and app icon URLs for `sublist.gorymoon.se`
 - [ ] Verify production readiness with user, remove `legacy/` on `v2`, merge `v2` → `main`
+- [ ] Review `Privacy.vue` and `Terms.vue` before production cutover and bump their "Last updated" dates
 
 ---
 
