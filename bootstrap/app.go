@@ -99,6 +99,7 @@ func Options() laravel.Options {
 		Migrations: migrations.All,
 		Schema:     schema.Dumps,
 		Seeders:    seeders.All,
+		Searchable: []any{models.TwitchUser{}},
 
 		Commands:  commands.All,
 		Schedule:  commands.Schedule,

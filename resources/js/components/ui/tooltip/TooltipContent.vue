@@ -9,7 +9,7 @@ defineOptions({
     inheritAttrs: false,
 });
 
-const props = withDefaults(defineProps<TooltipContentProps & { class?: HTMLAttributes['class'] }>(), {
+const props = withDefaults(defineProps<Partial<TooltipContentProps> & { class?: HTMLAttributes['class'] }>(), {
     sideOffset: 0,
 });
 

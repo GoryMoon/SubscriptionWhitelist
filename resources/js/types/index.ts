@@ -113,3 +113,56 @@ export interface ErrorInfo {
     status: number;
     message: string;
 }
+
+export interface SubscriberEntry {
+    entrySqid: string;
+    channelSqid: string;
+    channelName: string;
+    channelDisplayName: string;
+    channelAvatarUrl: string | null;
+    channelEnabled: boolean;
+    username: string;
+    minecraftUsername: string | null;
+    minecraftUuid: string | null;
+    steamLinked: boolean;
+    valid: boolean;
+    inGracePeriod: boolean;
+    gracePeriodEndsAt: string | null;
+    invalidatedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface ChannelSearchItem {
+    name: string;
+    displayName: string;
+    avatarUrl: string | null;
+}
+
+export type ChannelInviteStatus = 'not_found' | 'disabled' | 'guest' | 'already_listed' | 'not_subscribed' | 'eligible';
+
+export interface ChannelInviteChannel {
+    sqid: string;
+    name: string;
+    displayName: string;
+    avatarUrl: string | null;
+    enabled: boolean;
+    allowedPlans: string[];
+}
+
+export interface ChannelInviteExistingEntry {
+    entrySqid: string;
+    username: string;
+    minecraftUsername: string | null;
+    steamLinked: boolean;
+    valid: boolean;
+}
+
+export interface MCUserSyncDonePayload {
+    user_sqid?: string;
+    entry_sqid: string;
+    channel_sqid: string;
+    username: string;
+    uuid?: string;
+    verified: boolean;
+}

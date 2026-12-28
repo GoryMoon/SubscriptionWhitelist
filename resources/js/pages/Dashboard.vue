@@ -108,7 +108,6 @@ const syncCadenceLabel = computed(() => {
                             <StarIcon class="size-4 text-primary" />
                             <CardTitle>Subscriber</CardTitle>
                         </div>
-                        <Badge variant="outline">Stage 6</Badge>
                     </div>
                     <CardDescription
                         >Manage your allowlisted usernames across channels you subscribe to.</CardDescription
@@ -137,8 +136,9 @@ const syncCadenceLabel = computed(() => {
                     </div>
                 </CardContent>
                 <CardFooter class="mt-auto justify-between">
-                    <Button disabled variant="outline">Subscriber Dashboard</Button>
-                    <span class="text-xs text-muted-foreground">Coming next</span>
+                    <Button as-child variant="outline">
+                        <Link href="/subscriber">Subscriber Dashboard</Link>
+                    </Button>
                 </CardFooter>
             </Card>
 

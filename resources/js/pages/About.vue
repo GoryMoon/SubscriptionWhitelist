@@ -6,6 +6,7 @@ import PatreonIcon from '@/components/icons/PatreonIcon.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Item, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
 import AppLayout from '@/layouts/AppLayout.vue';
 import type { BuildInfo } from '@/types';
@@ -255,39 +256,47 @@ const stackGroups = [
                 <CardDescription>Operational details for game servers and automation scripts</CardDescription>
             </CardHeader>
             <CardContent class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                <div class="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 p-3">
-                    <span class="font-medium text-foreground">Access</span>
-                    <span class="text-xs leading-relaxed text-muted-foreground">
-                        Read-only public endpoints with no API key required and CORS enabled.
-                    </span>
-                </div>
-                <div class="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 p-3">
-                    <span class="font-medium text-foreground">Rate limit</span>
-                    <span class="text-xs leading-relaxed text-muted-foreground">
-                        <span class="font-mono text-foreground">60 req/min/IP</span> per public list bucket.
-                    </span>
-                </div>
-                <div class="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 p-3">
-                    <span class="font-medium text-foreground">Caching</span>
-                    <span class="text-xs leading-relaxed text-muted-foreground">
-                        30 min standard / 5 min Patreon, automatically invalidated on list updates.
-                    </span>
-                </div>
-                <div class="flex flex-col gap-1 rounded-lg border border-border/60 bg-muted/30 p-3">
-                    <span class="font-medium text-foreground">Service health</span>
-                    <span class="text-xs leading-relaxed text-muted-foreground">
-                        Live readiness status for the app, database, and cache.
-                    </span>
-                    <a
-                        href="/health"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="mt-auto inline-flex w-fit items-center gap-1 pt-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
-                    >
-                        <span>Check /health</span>
-                        <ExternalLinkIcon class="size-3" />
-                    </a>
-                </div>
+                <Item variant="muted" class="flex-col items-start">
+                    <ItemContent>
+                        <ItemTitle>Access</ItemTitle>
+                        <ItemDescription class="line-clamp-none text-xs leading-relaxed">
+                            Read-only public endpoints with no API key required and CORS enabled.
+                        </ItemDescription>
+                    </ItemContent>
+                </Item>
+                <Item variant="muted" class="flex-col items-start">
+                    <ItemContent>
+                        <ItemTitle>Rate limit</ItemTitle>
+                        <ItemDescription class="line-clamp-none text-xs leading-relaxed">
+                            <span class="font-mono text-foreground">60 req/min/IP</span> per public list bucket.
+                        </ItemDescription>
+                    </ItemContent>
+                </Item>
+                <Item variant="muted" class="flex-col items-start">
+                    <ItemContent>
+                        <ItemTitle>Caching</ItemTitle>
+                        <ItemDescription class="line-clamp-none text-xs leading-relaxed">
+                            30 min standard / 5 min Patreon, automatically invalidated on list updates.
+                        </ItemDescription>
+                    </ItemContent>
+                </Item>
+                <Item variant="muted" class="flex-col items-start">
+                    <ItemContent class="h-full">
+                        <ItemTitle>Service health</ItemTitle>
+                        <ItemDescription class="line-clamp-none text-xs leading-relaxed">
+                            Live readiness status for the app, database, and cache.
+                        </ItemDescription>
+                        <a
+                            href="/health"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="mt-auto inline-flex w-fit items-center gap-1 pt-1 text-xs font-medium text-primary underline-offset-4 hover:underline"
+                        >
+                            <span>Check /health</span>
+                            <ExternalLinkIcon class="size-3" />
+                        </a>
+                    </ItemContent>
+                </Item>
             </CardContent>
         </Card>
 

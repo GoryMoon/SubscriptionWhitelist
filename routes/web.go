@@ -12,12 +12,14 @@ import (
 
 	"app/handlers/about"
 	"app/handlers/authflow"
+	"app/handlers/channelinvite"
 	"app/handlers/dashboard"
 	"app/handlers/home"
 	"app/handlers/legal"
 	"app/handlers/patreon"
 	"app/handlers/profile"
 	"app/handlers/steam"
+	"app/handlers/subscriber"
 	"app/policies"
 )
 
@@ -31,6 +33,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/terms", legal.Terms).Name("terms").
 		WithHead(head.Head{Title: "Terms of Service"})
 	route.Get("/privacy-tos", legal.LegacyRedirect).Name("privacy.legacy")
+	route.Get("/channel/{channel}", channelinvite.Show).Name("channel.invite").
+		WithHead(head.Head{Title: "Join Allowlist"})
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", authflow.Show).Name("login").
@@ -59,6 +63,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 		route.Get("/dashboard", dashboard.Show).Name("dashboard").
 			WithHead(head.Head{Title: "Dashboard"})
+
+		route.Post("/channel/{channel}", channelinvite.Store).Name("channel.invite.store")
+
+		route.Get("/subscriber", subscriber.Index).Name("subscriber").
+			WithHead(head.Head{Title: "Subscriber"})
+		route.Middleware(middleware.ThrottlePerMinute(30).WithBucket("channel-search")).
+			Get("/subscriber/channels/search", subscriber.SearchChannels).Name("subscriber.channels.search")
+		route.Middleware(middleware.ThrottlePerMinute(10).WithBucket("subscriber-recheck")).
+			Post("/subscriber/recheck", subscriber.Recheck).Name("subscriber.recheck")
+		route.Patch("/subscriber/entries/{entry}", subscriber.Update).Name("subscriber.entries.update")
+		route.Delete("/subscriber/entries/{entry}", subscriber.Destroy).Name("subscriber.entries.destroy")
+		route.Post("/subscriber/entries/{entry}/steam", subscriber.LinkSteam).Name("subscriber.entries.steam.link")
+		route.Delete("/subscriber/entries/{entry}/steam", subscriber.UnlinkSteam).Name("subscriber.entries.steam.unlink")
 
 		route.Get("/profile", profile.Show).Name("profile").
 			WithHead(head.Head{Title: "Profile"})

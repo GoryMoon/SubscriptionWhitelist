@@ -24,11 +24,11 @@ type TwitchUser struct {
 
 	ID              int64                    `json:"id"`
 	UID             string                   `json:"uid"`
-	Name            string                   `json:"name"`
-	DisplayName     string                   `json:"display_name"`
+	Name            string                   `json:"name" search:"text,sortable"`
+	DisplayName     string                   `json:"display_name" search:"text,sortable"`
 	AvatarURL       *string                  `json:"avatar_url"`
-	BroadcasterType string                   `json:"broadcaster_type"`
-	Role            GlobalRole               `json:"role" db:",default"`
+	BroadcasterType string                   `json:"broadcaster_type" search:"filterable"`
+	Role            GlobalRole               `json:"role" db:",default" search:"filterable"`
 	Scopes          db.JSON[[]string]        `json:"scopes" db:",default"`
 	AccessToken     *crypt.Encrypted[string] `json:"-"`
 	RefreshToken    *crypt.Encrypted[string] `json:"-"`

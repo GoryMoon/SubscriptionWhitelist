@@ -18,7 +18,10 @@ import (
 	"app/services"
 )
 
-const steamStateKey = "openid.steam.state"
+const (
+	steamStateKey  = "openid.steam.state"
+	steamReturnKey = "openid.steam.return"
+)
 
 func Link(r *web.Request) *web.Response {
 	state := rand.Text()
@@ -28,11 +31,14 @@ func Link(r *web.Request) *web.Response {
 	}
 
 	r.Session().Put(steamStateKey, state)
+	if ret := actions.SafeRelativePath(r.URL.Query().Get("return")); ret != "" {
+		r.Session().Put(steamReturnKey, ret)
+	}
 
 	authURL, err := services.From(r).Steam.AuthURL(returnTo, realm)
 	if err != nil {
 		slog.ErrorContext(r, "steam auth url failed", "error", err)
-		return web.RedirectRoute("profile").With("error", "Unable to start Steam linking")
+		return redirectSteamReturn(r).With("error", "Unable to start Steam linking")
 	}
 
 	return inertia.Location(authURL)
@@ -43,7 +49,7 @@ func Handle(r *web.Request) *web.Response {
 	gotState := r.URL.Query().Get("state")
 	if !ok || expectedState == "" ||
 		subtle.ConstantTimeCompare([]byte(expectedState), []byte(gotState)) != 1 {
-		return web.RedirectRoute("profile").With("error", "Invalid session, try linking Steam again")
+		return redirectSteamReturn(r).With("error", "Invalid session, try linking Steam again")
 	}
 
 	returnTo, _, err := steamCallbackURLs(r, expectedState)
@@ -55,13 +61,13 @@ func Handle(r *web.Request) *web.Response {
 	steamID, err := svc.Steam.ValidateCallback(r, r.FullURL(), returnTo)
 	if err != nil {
 		slog.WarnContext(r, "steam openid validation failed", "error", err)
-		return web.RedirectRoute("profile").With("error", "Failed to verify Steam account")
+		return redirectSteamReturn(r).With("error", "Failed to verify Steam account")
 	}
 
 	summary, err := svc.Steam.PlayerSummary(r, steamID)
 	if err != nil {
 		slog.ErrorContext(r, "steam player summary failed", "steam_id", steamID, "error", err)
-		return web.RedirectRoute("profile").With("error", "Failed to fetch Steam profile")
+		return redirectSteamReturn(r).With("error", "Failed to fetch Steam profile")
 	}
 
 	user := models.CurrentUser(r)
@@ -94,7 +100,7 @@ func Handle(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.RedirectRoute("profile").With("status", "Steam account linked")
+	return redirectSteamReturn(r).With("status", "Steam account linked")
 }
 
 func Unlink(r *web.Request) *web.Response {
@@ -117,6 +123,15 @@ func Unlink(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("profile").With("status", "Steam account unlinked")
+}
+
+func redirectSteamReturn(r *web.Request) *web.Response {
+	if ret, ok := r.Session().Pull[string](steamReturnKey); ok {
+		if safe := actions.SafeRelativePath(ret); safe != "" {
+			return web.Redirect(safe)
+		}
+	}
+	return web.RedirectRoute("profile")
 }
 
 func steamCallbackURLs(r *web.Request, state string) (returnTo, realm string, err error) {

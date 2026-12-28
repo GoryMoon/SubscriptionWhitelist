@@ -14,7 +14,10 @@ import (
 	"app/services"
 )
 
-const twitchStateKey = "oauth.twitch.state"
+const (
+	twitchStateKey    = "oauth.twitch.state"
+	twitchIntendedKey = "oauth.twitch.intended"
+)
 
 func Show(r *web.Request) *web.Response {
 	return inertia.Render("Login", inertia.Props{})
@@ -30,6 +33,9 @@ func Authorize(r *web.Request) *web.Response {
 
 	state := rand.Text()
 	r.Session().Put(twitchStateKey, state)
+	if intended := actions.SafeRelativePath(r.URL.Query().Get("intended")); intended != "" {
+		r.Session().Put(twitchIntendedKey, intended)
+	}
 
 	authURL, err := svc.Twitch.AuthorizeURL(state, redirectURI, nil)
 	if err != nil {
@@ -88,6 +94,12 @@ func TokenCallback(r *web.Request) *web.Response {
 
 	if err := auth.Login(r, user, false); err != nil {
 		return web.Fail(err)
+	}
+
+	if intended, ok := r.Session().Pull[string](twitchIntendedKey); ok {
+		if safe := actions.SafeRelativePath(intended); safe != "" {
+			return web.Redirect(safe)
+		}
 	}
 
 	return auth.RedirectIntendedRoute("dashboard")

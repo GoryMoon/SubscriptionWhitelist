@@ -79,9 +79,9 @@ Legend: `[x]` Done · `[/]` In Progress · `[ ]` Pending
 ---
 
 ## Stage 6 — Subscriber Experience
-- [ ] `/subscriber`: channel search navigating directly to `/channel/{name}` (live autocomplete optional; `/channel/?channel=...` dropped), entry cards with inline edit, status pills (`Subscribed`, `Expired`, `MC Verified`, `Steam Linked`), **"Re-check subscription"** button, Steam link/unlink, delete entry, Reverb live MC badge updates
-- [ ] `/channel/{channel}`: add self via username form or one-click Steam link
-- [ ] Tests: feature tests for all subscriber actions (incl. unsubbed auto-invalidation on edit, duplicate username, Steam link/unlink) + manual browser verification
+- [x] `/subscriber`: channel search with live autocomplete of enabled channels navigating directly to `/channel/{name}` (`/channel/?channel=...` dropped), entry cards with inline edit, status pills (`Subscribed`, `Grace Period`, `Expired`, `MC Verified`, `Steam Linked`), synchronous **"Re-check subscription"** (per-entry & Re-check all), Steam link/unlink, delete entry, Reverb live MC badge updates
+- [x] `/channel/{channel}`: public guest invite preview card (returning to `/channel/{name}` after Twitch login), add self via username form or one-click Steam link
+- [x] Tests: feature tests for all subscriber actions (incl. unsubbed auto-invalidation on edit, duplicate username, Steam link/unlink, orphan MC cleanup, autocomplete, safe return URLs) + manual browser verification
 
 ---
 

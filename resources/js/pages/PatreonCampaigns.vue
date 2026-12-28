@@ -93,7 +93,7 @@ function stripHtml(raw: string): string {
             </Button>
         </div>
 
-        <Empty v-if="campaigns.length === 0" class="rounded-xl border border-border bg-card">
+        <Empty v-if="campaigns.length === 0" class="rounded-xl border border-dashed bg-card/50">
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <PatreonIcon />
