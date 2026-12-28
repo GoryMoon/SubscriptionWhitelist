@@ -15,7 +15,7 @@ func Privacy(r *web.Request) *web.Response {
 	cfg := services.From(r).Config
 	encodedEmail := base64.StdEncoding.EncodeToString([]byte(cfg.ContactEmail))
 
-	return inertia.Render("Privacy", inertia.Props{
+	return inertia.Render("legal/Privacy", inertia.Props{
 		"siteUrl":                  cfg.SiteURL(config.From(r).App.URL),
 		"contactEmailEncoded":      encodedEmail,
 		"rawStatsRetentionHours":   cfg.RawStatsRetentionHours,
@@ -27,7 +27,7 @@ func Terms(r *web.Request) *web.Response {
 	cfg := services.From(r).Config
 	encodedEmail := base64.StdEncoding.EncodeToString([]byte(cfg.ContactEmail))
 
-	return inertia.Render("Terms", inertia.Props{
+	return inertia.Render("legal/Terms", inertia.Props{
 		"siteUrl":             cfg.SiteURL(config.From(r).App.URL),
 		"contactEmailEncoded": encodedEmail,
 	})

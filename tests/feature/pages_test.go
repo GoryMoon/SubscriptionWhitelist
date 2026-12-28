@@ -99,7 +99,7 @@ func TestPrivacyPageRendersRetentionAndContactEmail(t *testing.T) {
 
 	res := client.Get("/privacy").
 		AssertOK().
-		AssertInertia("Privacy").
+		AssertInertia("legal/Privacy").
 		AssertTitle("Privacy Policy - Sublist").
 		AssertProp("siteUrl", "https://"+cfg.PrimaryDomain).
 		AssertProp("contactEmailEncoded", wantEncoded).
@@ -120,7 +120,7 @@ func TestTermsPageRendersContactEmail(t *testing.T) {
 
 	res := client.Get("/terms").
 		AssertOK().
-		AssertInertia("Terms").
+		AssertInertia("legal/Terms").
 		AssertTitle("Terms of Service - Sublist").
 		AssertProp("siteUrl", "https://"+cfg.PrimaryDomain).
 		AssertProp("contactEmailEncoded", wantEncoded)
@@ -294,7 +294,7 @@ func TestProfilePageRequiresAuthAndOmitsSecrets(t *testing.T) {
 	client.ActingAs(&broadcaster).
 		Get("/profile").
 		AssertOK().
-		AssertInertia("Profile").
+		AssertInertia("profile/Index").
 		AssertTitle("Profile - Sublist").
 		AssertProp("user.name", broadcaster.Name).
 		AssertProp("user.avatarUrl", avatarURL).
@@ -324,7 +324,7 @@ func TestProfilePageRequiresAuthAndOmitsSecrets(t *testing.T) {
 	client.ActingAs(&manager).
 		Get("/profile").
 		AssertOK().
-		AssertInertia("Profile").
+		AssertInertia("profile/Index").
 		AssertProp("hasManagedChannels", true)
 }
 
@@ -395,7 +395,7 @@ func TestPatreonCampaignsPageIncludesSelectedCampaignID(t *testing.T) {
 	client.ActingAs(&broadcaster).
 		Get("/profile/patreon/campaigns").
 		AssertOK().
-		AssertInertia("PatreonCampaigns").
+		AssertInertia("profile/PatreonCampaigns").
 		AssertTitle("Select Patreon Campaign - Sublist").
 		AssertProp("selectedCampaignId", "111").
 		AssertPropCount("campaigns", 1)

@@ -143,11 +143,37 @@
     * {
         @apply border-border outline-ring/50;
     }
+    html {
+        scrollbar-gutter: stable;
+    }
     body {
         @apply bg-background text-foreground;
     }
     button:not(:disabled),
     [role='button']:not([aria-disabled='true']) {
         cursor: pointer;
+    }
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 150ms;
+    animation-timing-function: ease-out;
+}
+
+::view-transition-group(app-header) {
+    z-index: 50;
+}
+
+::view-transition-old(app-header),
+::view-transition-new(app-header) {
+    animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
     }
 }

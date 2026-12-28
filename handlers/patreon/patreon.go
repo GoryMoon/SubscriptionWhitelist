@@ -167,7 +167,7 @@ func Campaigns(r *web.Request) *web.Response {
 		}
 	}
 
-	return inertia.Render("PatreonCampaigns", inertia.Props{
+	return inertia.Render("profile/PatreonCampaigns", inertia.Props{
 		"campaigns":          dtos,
 		"selectedCampaignId": user.Patreon.CampaignID,
 	})

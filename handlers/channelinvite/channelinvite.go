@@ -23,7 +23,7 @@ func Show(r *web.Request) *web.Response {
 	requested := r.PathValue("channel")
 	ch, broadcaster, err := actions.FindChannelByOwnerName(r, requested)
 	if errors.Is(err, actions.ErrChannelNotFound) {
-		return inertia.Render("ChannelInvite", inertia.Props{
+		return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 			"inviteStatus":  "not_found",
 			"requestedName": requested,
 			"channel":       nil,
@@ -43,7 +43,7 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	if !ch.Enabled {
-		return inertia.Render("ChannelInvite", inertia.Props{
+		return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 			"inviteStatus":  "disabled",
 			"requestedName": requested,
 			"channel":       channelDTO,
@@ -56,7 +56,7 @@ func Show(r *web.Request) *web.Response {
 
 	user := models.CurrentUser(r)
 	if user == nil {
-		return inertia.Render("ChannelInvite", inertia.Props{
+		return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 			"inviteStatus":  "guest",
 			"requestedName": requested,
 			"channel":       channelDTO,
@@ -97,7 +97,7 @@ func Show(r *web.Request) *web.Response {
 			name := existing.Minecraft.Username
 			mcName = &name
 		}
-		return inertia.Render("ChannelInvite", inertia.Props{
+		return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 			"inviteStatus":  "already_listed",
 			"requestedName": requested,
 			"channel":       channelDTO,
@@ -120,7 +120,7 @@ func Show(r *web.Request) *web.Response {
 	subbed, err := services.From(r).Twitch.IsUserSubscribed(r, user, ch)
 	if err != nil {
 		slog.WarnContext(r, "channel invite subscription check failed", "user_id", user.ID, "channel_id", ch.ID, "error", err)
-		return inertia.Render("ChannelInvite", inertia.Props{
+		return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 			"inviteStatus":  "not_subscribed",
 			"requestedName": requested,
 			"channel":       channelDTO,
@@ -136,7 +136,7 @@ func Show(r *web.Request) *web.Response {
 		inviteStatus = "eligible"
 	}
 
-	return inertia.Render("ChannelInvite", inertia.Props{
+	return inertia.Render("subscriber/ChannelInvite", inertia.Props{
 		"inviteStatus":  inviteStatus,
 		"requestedName": requested,
 		"channel":       channelDTO,

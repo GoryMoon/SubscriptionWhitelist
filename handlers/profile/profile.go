@@ -82,7 +82,7 @@ func Show(r *web.Request) *web.Response {
 		}
 	}
 
-	return inertia.Render("Profile", inertia.Props{
+	return inertia.Render("profile/Index", inertia.Props{
 		"user": profileUserDTO{
 			UID:                 user.UID,
 			Name:                user.Name,

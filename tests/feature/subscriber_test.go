@@ -99,7 +99,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	// Not found
 	client.Get("/channel/nobodyhere").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertTitle("Join Allowlist - Sublist").
 		AssertProp("inviteStatus", "not_found")
 
@@ -115,7 +115,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	})
 	client.Get("/channel/paused_stream").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertProp("inviteStatus", "disabled")
 
 	// Enabled channel
@@ -132,7 +132,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	// Guest sees public invite card with safe signInUrl returning to /channel/cool_stream
 	client.Get("/channel/cool_stream").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertProp("inviteStatus", "guest").
 		AssertProp("channel.name", "cool_stream").
 		AssertProp("signInUrl", "/auth/twitch/redirect?intended="+url.QueryEscape("/channel/cool_stream"))
@@ -145,7 +145,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	client.ActingAs(&viewer).
 		Get("/channel/cool_stream").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertProp("inviteStatus", "not_subscribed")
 
 	// Eligible
@@ -153,7 +153,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	client.ActingAs(&viewer).
 		Get("/channel/cool_stream").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertProp("inviteStatus", "eligible")
 
 	// Already listed
@@ -166,7 +166,7 @@ func TestChannelInviteStatesForGuestsAndAuthenticatedUsers(t *testing.T) {
 	client.ActingAs(&viewer).
 		Get("/channel/cool_stream").
 		AssertOK().
-		AssertInertia("ChannelInvite").
+		AssertInertia("subscriber/ChannelInvite").
 		AssertProp("inviteStatus", "already_listed").
 		AssertProp("existingEntry.username", "AlreadyHere")
 }
@@ -381,7 +381,7 @@ func TestSubscriberSteamLinkUnlinkDeleteAndRecheck(t *testing.T) {
 	client.ActingAs(&viewer).
 		Get("/subscriber").
 		AssertOK().
-		AssertInertia("Subscriber").
+		AssertInertia("subscriber/Index").
 		AssertTitle("Subscriber - Sublist").
 		AssertProp("entries.0.entrySqid", entrySqid).
 		AssertProp("entries.0.inGracePeriod", true)

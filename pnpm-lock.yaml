@@ -188,6 +188,9 @@ importers:
 
   .:
     dependencies:
+      '@inertiajs/core':
+        specifier: ^3.12.0
+        version: 3.12.0
       '@inertiajs/vite':
         specifier: ^3.8.0
         version: 3.12.0(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(@volar/typescript@2.4.35(typescript@5.9.3))(jiti@2.7.0)(typescript@5.9.3)(vue-tsc@3.4.4(typescript@5.9.3)))

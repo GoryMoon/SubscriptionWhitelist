@@ -101,7 +101,7 @@ func Index(r *web.Request) *web.Response {
 		}
 	}
 
-	return inertia.Render("Subscriber", inertia.Props{
+	return inertia.Render("subscriber/Index", inertia.Props{
 		"entries": dtos,
 		"steam":   steamDTO,
 	})
