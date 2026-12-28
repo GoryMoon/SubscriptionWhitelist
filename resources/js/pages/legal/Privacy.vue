@@ -40,10 +40,10 @@ defineProps<{
                         Sublist (<a
                             :href="siteUrl"
                             class="text-foreground underline underline-offset-4 hover:text-primary"
-                            >{{ siteUrl }}</a
-                        >) is an independent web service operated by <strong class="text-foreground">GoryMoon</strong>,
-                        based in Sweden. For the purposes of the GDPR and applicable Swedish data protection law,
-                        GoryMoon is the data controller for personal data processed through Sublist.
+                            >{{ siteUrl }}</a>) is an independent web service operated by
+                        <strong class="text-foreground">GoryMoon</strong>, based in Sweden. For the purposes of the GDPR
+                        and applicable Swedish data protection law, GoryMoon is the data controller for personal data
+                        processed through Sublist.
                     </p>
                     <p>
                         Sublist is not affiliated with, endorsed by, or sponsored by Twitch Interactive, Inc., Valve

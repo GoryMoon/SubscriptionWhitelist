@@ -75,7 +75,7 @@ func Options() laravel.Options {
 			Render: renderError,
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
-			m.Proxies = appCfg.TrustedProxies
+			m.TrustedProxies = appCfg.TrustedProxies
 			m.Global.Append(domains.LegacyDomainRedirect{})
 			m.Replace(middleware.HandleCORS{Paths: []string{"api/*", "list/*"}})
 

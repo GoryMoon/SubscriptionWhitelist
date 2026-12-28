@@ -331,8 +331,7 @@ function formatDate(raw: string | null): string {
                             from
                             <span class="font-medium text-foreground">{{
                                 entry.channelDisplayName || entry.channelName
-                            }}</span
-                            >&rsquo;s allowlist.
+                            }}</span>&rsquo;s allowlist.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

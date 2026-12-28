@@ -87,7 +87,7 @@ func TestUsersCanCreateAPost(t *testing.T) {
 
 - Web / Inertia forms: `client.Post("/posts", url.Values{...})` (validation failures redirect back with session errors).
 - JSON APIs: `client.GetJSON`, `client.PostJSON`, `client.PutJSON`, `client.PatchJSON`, `client.DeleteJSON`.
-- Auth: `client.ActingAs(&user)` for session auth; `.WithToken("...")` for bearer tokens.
+- Auth: `client.ActingAs(&user)` for session auth (chain `.WithScopes(...)` for token scopes or `.PasswordConfirmed()` for `auth.RequirePassword` routes); `.WithToken("...")` for real bearer tokens; `.TwoFactorCode()` on the response that started 2FA setup, or `auth.GenerateTwoFactorCredentials(client.Context())` with `credentials.CurrentCode(client.Context())` for 2FA login tests.
 - For Inertia use `.AssertInertia("Posts/Index").AssertProp("posts", ...)`.
 - You may use `client.GetRoute("posts.show", &post)` and similar methods for testing named routes, `client.Find[models.Post](id)` for a known key, and `client.Refresh(&post)` to reload an existing model in place.
 - Database assertions: `client.AssertDatabaseHas`, `AssertDatabaseMissing`, `AssertDatabaseCount`, `AssertModelExists`, `AssertModelMissing`, or query the model with `client.Context()`.

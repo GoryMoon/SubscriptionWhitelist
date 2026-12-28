@@ -36,9 +36,8 @@ defineProps<{
                         By accessing or using Sublist (<a
                             :href="siteUrl"
                             class="text-foreground underline underline-offset-4 hover:text-primary"
-                            >{{ siteUrl }}</a
-                        >), you agree to be bound by these Terms of Service and all applicable laws and regulations. If
-                        you do not agree with these terms, please do not use the service.
+                            >{{ siteUrl }}</a>), you agree to be bound by these Terms of Service and all applicable laws
+                        and regulations. If you do not agree with these terms, please do not use the service.
                     </p>
                     <p>
                         To sign in and link game usernames, you must hold a valid Twitch account and meet the minimum

@@ -145,8 +145,8 @@ function unlinkPatreon(): void {
                                     <AlertDialogDescription>
                                         Your SteamID64 (<span class="font-mono text-foreground">{{
                                             steam.steamId
-                                        }}</span
-                                        >) will be removed from Sublist and affected allowlists will be refreshed.
+                                        }}</span>) will be removed from Sublist and affected allowlists will be
+                                        refreshed.
                                     </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
